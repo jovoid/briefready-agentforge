@@ -1,0 +1,38 @@
+@import 'tailwindcss';
+
+@theme {
+  --font-sans: 'Segoe UI Variable Text', 'Segoe UI', system-ui, -apple-system, Roboto, 'Helvetica Neue', sans-serif;
+  /* The client's own words are always set in this face, everywhere. */
+  --font-quote: Charter, 'Iowan Old Style', Cambria, Georgia, serif;
+  --color-ink: #17212e;
+  --color-soft: #51606f;
+  --color-line: #d5dce3;
+  --color-canvas: #eef1f4;
+  --color-brand: #1d3a5f;
+  --color-brand-deep: #132a47;
+  --color-confirmed: #14623f;
+  --color-confirmed-bg: #e2f3e9;
+  --color-unclear: #7d4a00;
+  --color-unclear-bg: #fdf0d5;
+  --color-missing: #9a2232;
+  --color-missing-bg: #fce7e9;
+}
+
+@layer base {
+  html { background: var(--color-canvas); color: var(--color-ink); }
+  body { font-family: var(--font-sans); font-size: 15px; line-height: 1.5; }
+  :focus-visible { outline: 2px solid var(--color-brand); outline-offset: 2px; }
+  button:not(:disabled) { cursor: pointer; }
+}
+
+@layer components {
+  .btn { @apply inline-flex min-h-10 items-center justify-center gap-2 rounded-md px-4 text-sm font-semibold whitespace-nowrap transition-colors disabled:cursor-not-allowed disabled:opacity-50; }
+  .btn-primary { @apply bg-brand text-white hover:bg-brand-deep; }
+  .btn-quiet { @apply border border-line bg-white text-ink hover:border-soft hover:bg-canvas; }
+  .btn-icon { @apply inline-flex size-10 shrink-0 items-center justify-center rounded-md text-soft hover:bg-canvas hover:text-missing; }
+  .field { @apply w-full rounded-md border border-line bg-white px-3 py-2 text-ink hover:border-soft; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  * { transition: none !important; }
+}

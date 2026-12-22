@@ -1,0 +1,13 @@
+node_modules
+dist
+coverage
+*.local
+.env
+.env.*
+.vercel
+.netlify
+.claude
+*.log
+.DS_Store
+# Original planning documents contain team members' personal email addresses.
+reference/

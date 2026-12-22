@@ -1,0 +1,68 @@
+import { useState } from 'react';
+import { DECISION_SLOTS } from '../data/dictionaries.ts';
+import StatusBadge, { STATUS } from './StatusBadge.jsx';
+
+const LABELS = { ...Object.fromEntries(DECISION_SLOTS.map((s) => [s.id, s.label])), context: 'Other points in the request' };
+const FILTERS = ['all', 'confirmed', 'unclear', 'missing'];
+
+function FindingCard({ finding }) {
+  return (
+    <li className={`rounded-md border border-l-4 border-line bg-white px-4 py-3 ${STATUS[finding.status].edge}`}>
+      <div className="flex flex-wrap items-start justify-between gap-x-3 gap-y-1">
+        <h4 className="min-w-0 font-semibold break-words">{finding.name}</h4>
+        <StatusBadge status={finding.status} />
+      </div>
+      {finding.status !== 'missing' && (
+        <blockquote className="mt-1.5">
+          <p className="font-quote text-[17px] leading-snug break-words whitespace-pre-wrap">“{finding.quote}”</p>
+          <footer className="mt-0.5 text-[13px] text-soft tabular-nums">Characters {finding.start} to {finding.end}</footer>
+        </blockquote>
+      )}
+      {finding.explanation && <p className="mt-1.5 text-sm text-soft">{finding.explanation}</p>}
+    </li>
+  );
+}
+
+export default function ReviewPanel({ analysis }) {
+  const [filter, setFilter] = useState('all');
+  const { findings, slots } = analysis;
+  const count = (status) => (status === 'all' ? findings.length : findings.filter((f) => f.status === status).length);
+  const shown = findings.filter((f) => filter === 'all' || f.status === filter);
+  const groups = [...new Set(shown.map((f) => f.slot))].map((slot) => ({ slot, items: shown.filter((f) => f.slot === slot) }));
+
+  return (
+    <div className="space-y-6">
+      <section aria-labelledby="decisions-title">
+        <h3 id="decisions-title" className="font-semibold">Twelve project decisions</h3>
+        <p className="text-sm text-soft">The first three matter most. A decision that is only partly answered counts as Unclear.</p>
+        <ol className="mt-3 grid gap-x-6 sm:grid-cols-2">
+          {slots.map((slot) => (
+            <li key={slot.id} className="flex items-center justify-between gap-3 border-b border-line py-2">
+              <span className={slot.tier === 1 ? 'font-semibold' : ''}>{slot.label}</span>
+              <StatusBadge status={slot.status} />
+            </li>
+          ))}
+        </ol>
+      </section>
+      <section aria-labelledby="findings-title">
+        <h3 id="findings-title" className="font-semibold">Findings and evidence</h3>
+        <div role="group" aria-label="Filter findings by status" className="mt-2 flex flex-wrap gap-2">
+          {FILTERS.map((f) => (
+            <button key={f} type="button" aria-pressed={filter === f} onClick={() => setFilter(f)} className={`min-h-9 rounded-md border px-3 text-sm font-medium ${filter === f ? 'border-brand bg-brand text-white' : 'border-line bg-white hover:border-soft'}`}>
+              {f === 'all' ? 'All' : STATUS[f].label} <span className="tabular-nums">{count(f)}</span>
+            </button>
+          ))}
+        </div>
+        {!groups.length && <p className="mt-4 text-soft">No {filter} findings in this request.</p>}
+        <div className="mt-4 space-y-5">
+          {groups.map(({ slot, items }) => (
+            <div key={slot}>
+              <h3 className="mb-2 text-sm font-semibold text-soft">{LABELS[slot]}</h3>
+              <ul className="space-y-2">{items.map((f) => <FindingCard key={f.id} finding={f} />)}</ul>
+            </div>
+          ))}
+        </div>
+      </section>
+    </div>
+  );
+}

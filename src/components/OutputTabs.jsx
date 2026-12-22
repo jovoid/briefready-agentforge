@@ -1,0 +1,54 @@
+import { useRef } from 'react';
+import { FileSearch } from 'lucide-react';
+import BriefEditor from './BriefEditor.jsx';
+import ChecklistEditor from './ChecklistEditor.jsx';
+import QuestionsPanel from './QuestionsPanel.jsx';
+import ReviewPanel from './ReviewPanel.jsx';
+
+const TABS = [['review', 'Review'], ['brief', 'Brief'], ['checklist', 'Checklist'], ['questions', 'Questions']];
+
+const EMPTY = {
+  review: 'Each point in the request appears here as Confirmed, Unclear or Missing, with the client’s exact words as evidence.',
+  brief: 'A draft brief appears here, written only from what the client confirmed. You can edit every field.',
+  checklist: 'Confirmed deliverables and features appear here as a list you can tick, edit and extend.',
+  questions: 'Questions to send back to the client appear here, one for each gap in the request.',
+};
+
+export default function OutputTabs({ state, dispatch, tab, setTab, panelRef }) {
+  const buttons = useRef({});
+  const { analysis } = state;
+
+  const onKeyDown = (e) => {
+    const at = TABS.findIndex(([id]) => id === tab);
+    const to = { ArrowRight: at + 1, ArrowLeft: at - 1, Home: 0, End: TABS.length - 1 }[e.key];
+    if (to === undefined) return;
+    e.preventDefault();
+    const [id] = TABS[(to + TABS.length) % TABS.length];
+    setTab(id);
+    buttons.current[id].focus();
+  };
+
+  return (
+    <section ref={panelRef} aria-label="Analysis and outputs" className="min-w-0 scroll-mt-4 rounded-lg border border-line bg-white">
+      <div role="tablist" aria-label="Outputs" onKeyDown={onKeyDown} className="grid grid-cols-4 border-b border-line sm:flex sm:px-3">
+        {TABS.map(([id, label]) => (
+          <button key={id} ref={(el) => { buttons.current[id] = el; }} type="button" role="tab" id={`tab-${id}`} aria-selected={tab === id} aria-controls="output-panel" tabIndex={tab === id ? 0 : -1} onClick={() => setTab(id)} className={`-mb-px min-h-12 border-b-[3px] px-1 text-sm font-semibold sm:px-4 sm:text-[15px] ${tab === id ? 'border-brand text-brand' : 'border-transparent text-soft hover:text-ink'}`}>
+            {label}
+          </button>
+        ))}
+      </div>
+      <div role="tabpanel" id="output-panel" aria-labelledby={`tab-${tab}`} tabIndex={analysis ? -1 : 0} className="p-4 sm:p-5">
+        {!analysis ? (
+          <div className="flex min-h-72 flex-col items-center justify-center gap-3 text-center">
+            <FileSearch size={34} strokeWidth={1.5} className="text-soft" aria-hidden="true" />
+            <p className="font-semibold">Nothing analysed yet</p>
+            <p className="max-w-sm text-soft">{EMPTY[tab]}</p>
+          </div>
+        ) : tab === 'review' ? <ReviewPanel analysis={analysis} />
+          : tab === 'brief' ? <BriefEditor brief={state.brief} dispatch={dispatch} />
+          : tab === 'checklist' ? <ChecklistEditor checklist={state.checklist} dispatch={dispatch} />
+          : <QuestionsPanel questions={state.questions} dispatch={dispatch} />}
+      </div>
+    </section>
+  );
+}
