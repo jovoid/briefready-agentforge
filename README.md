@@ -6,6 +6,7 @@ BriefReady reads one pasted client message and sorts it into what is **Confirmed
 
 Built by Team AgentForge for CodeWarriors India 2026, Round 2.
 
+
 ## What it does
 
 - **Review:** a status for each of twelve project decisions, and every finding with its quotation and character positions. Filter by status.
@@ -14,6 +15,18 @@ Built by Team AgentForge for CodeWarriors India 2026, Round 2.
 - **Questions:** one editable question for each Unclear or Missing point.
 - Copy the brief, checklist or questions, with a clear success or failure message.
 - Clear All resets everything. Analysing again asks first if it would replace your edits.
+
+**How to Use BriefReady**
+
+1. Paste a Client Request: Copy and paste the client's project requirements into the input area.
+2. Analyse the Request: Let BriefReady examine the message and identify project decisions.
+3. Review Findings: Examine Confirmed, Unclear and Missing information, including supporting quotations.
+4. Generate Your Brief: Review and edit the project brief based only on confirmed information.
+5. Manage Your Checklist: Edit, add, remove and tick deliverables and features.
+6. Prepare Client Questions: Review questions that need clarification from the client.
+7. Copy Your Results: Copy the brief, checklist or questions for further use.
+
+Important: Always verify the findings before sharing the generated project brief with a client.
 
 ## Technology
 
@@ -84,3 +97,21 @@ All analysis runs in the browser. The production page carries a content security
 1. Click a finding to highlight its phrase in the request.
 2. Rank questions by impact on scope, deadline and cost.
 3. Test on varied real requests, and autosave edits.
+
+**Team AgentForge**
+
+1. **Mohammed Ali Farooq (Team Leader)** 
+@MD-ALI2006
+Project Lead & Frontend Development – Overall project coordination, frontend development, UI layout, request review interface, editing and copy features.
+
+2. **Mohamed Zahidulla**
+@ZAHID14-create
+Analysis Engine Development – TypeScript rule-based analysis engine, phrase extraction, requirement classification (Confirmed, Unclear, Missing) and vague-term detection.
+
+3. **Kannappan Subramanian**
+@kannappan456
+Brief & Question Generation – Project decision slots, editable brief generation, checklist generation, clarification questions and impact-based question ranking.
+
+4. **Joshua Jebaasir A**
+@jovoid
+Research, Testing & Documentation – User research, testing, sample-request validation, reliability checks, accessibility checks, documentation and presentation.
