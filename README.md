@@ -4,6 +4,8 @@ Turn a vague client request into a clear, editable project brief, without guessi
 
 BriefReady reads one pasted client message and sorts it into what is **Confirmed**, what is **Unclear** and what is **Missing**. Its rule is **no quote, no fact**: every Confirmed or Unclear point shows the client's exact words and their position in the text.
 
+**Live website:** https://briefready-agentforge.vercel.app
+
 Built by Team AgentForge for CodeWarriors India 2026, Round 2.
 
 
