@@ -169,6 +169,13 @@ These results shaped the product: deadline, deliverables and core features are t
 
 ## 14. AI assistance disclosure
 
-Claude, by Anthropic, was used extensively in Round 2. Working from the team's Round 1 plan and Round 2 specification, it wrote the application code, tests and documentation, including this report, and ran the checks reported here. Claude also helped with the survey analysis and the Round 1 proposal.
+AI tools were used extensively in Round 2. Working from the team's Round 1 plan and Round 2 specification, they wrote the application code, tests and documentation, including this report, and ran the checks reported here. AI tools also helped with the survey analysis and the Round 1 proposal.
 
-The finished product contains no AI. BriefReady makes no calls to Claude, OpenAI, Gemini or any other AI service. Its results come from the fixed rules described in Section 8.
+| Team member | Role |
+|---|---|
+| Mohammed Ali Farooq (Team Leader) | Project coordination and deployment |
+| Mohamed Zahidulla | Research and testing |
+| Kannappan Subramanian | Research and documentation |
+| Joshua Jebaasir A | Building the website |
+
+The finished product contains no AI. BriefReady makes no calls to any AI service. Its results come from the fixed rules described in Section 8.

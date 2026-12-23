@@ -100,20 +100,13 @@ All analysis runs in the browser. The production page carries a content security
 2. Rank questions by impact on scope, deadline and cost.
 3. Test on varied real requests, and autosave edits.
 
-**Team AgentForge**
+## Team AgentForge
 
-1. **Mohammed Ali Farooq (Team Leader)** 
-@MD-ALI2006
-Project Lead & Frontend Development – Overall project coordination, frontend development, UI layout, request review interface, editing and copy features.
+| Name | GitHub | Role |
+|---|---|---|
+| Mohammed Ali Farooq (Team Leader) | [@MD-ALI2006](https://github.com/MD-ALI2006) | Project coordination and deployment |
+| Mohamed Zahidulla | [@ZAHID14-create](https://github.com/ZAHID14-create) | Research and testing |
+| Kannappan Subramanian | [@kannappan456](https://github.com/kannappan456) | Research and documentation |
+| Joshua Jebaasir A | [@jovoid](https://github.com/jovoid) | Building the website |
 
-2. **Mohamed Zahidulla**
-@ZAHID14-create
-Analysis Engine Development – TypeScript rule-based analysis engine, phrase extraction, requirement classification (Confirmed, Unclear, Missing) and vague-term detection.
-
-3. **Kannappan Subramanian**
-@kannappan456
-Brief & Question Generation – Project decision slots, editable brief generation, checklist generation and clarification questions.
-
-4. **Joshua Jebaasir A**
-@jovoid
-Research, Testing & Documentation – User research, testing, sample-request validation, reliability checks, accessibility checks, documentation and presentation.
+AI tools were used extensively to write the code, tests and documentation. See Section 14 of the [Round 2 report](docs/BriefReady_Round2_Report.pdf).
