@@ -50,3 +50,11 @@ Checked on 22 December 2026 against the production build, served locally.
 | 1. Click-to-trace evidence | Planned. Positions are stored and shown; highlighting is not built. |
 | 2. Impact-based question ranking | Planned. Questions follow decision order today. |
 | 3. Reliability testing and autosave | Planned. Autosave is not built. |
+
+## Documentation and Verification Notes
+
+- Feature completion statuses reflect the verification results recorded on 22 December 2026.
+- Automated tests and browser-based E2E tests are distinguished to make verification coverage clear.
+- Planned improvements are kept separate from completed features to avoid implying that unfinished functionality is available.
+- Items requiring real-world user feedback or accessibility validation remain explicitly marked as incomplete.
+- Future checklist updates should include the verification method and date whenever a feature's completion status changes.
