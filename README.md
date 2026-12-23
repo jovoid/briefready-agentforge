@@ -112,7 +112,7 @@ Analysis Engine Development – TypeScript rule-based analysis engine, phrase ex
 
 3. **Kannappan Subramanian**
 @kannappan456
-Brief & Question Generation – Project decision slots, editable brief generation, checklist generation, clarification questions and impact-based question ranking.
+Brief & Question Generation – Project decision slots, editable brief generation, checklist generation and clarification questions.
 
 4. **Joshua Jebaasir A**
 @jovoid
