@@ -12,8 +12,9 @@ export const VAGUE_TERMS: Record<Exclude<VagueGroupId, 'question'>, string[]> = 
     'in (?:a|an?other) (?:few|couple of) (?:days|weeks|months)',
     '(?:in|within) (?:a|one|two|three|four|five|six|\\d+)(?:(?: or |-| to )(?:two|three|four|five|six|\\d+))? (?:days?|weeks?|months?)',
     '(?:by |before )?tomorrow',
+    '(?:next|nxt|this) wk',
   ],
-  style: ['modern', 'clean', 'simple', 'nice', 'nice[- ]looking', 'professional', 'attractive', 'elegant', 'beautiful', 'sleek', 'trendy', 'minimal(?:ist)?', 'premium', 'eye[- ]catching', 'cool', 'fresh', 'stylish', 'fancy', 'user[- ]friendly', 'good[- ]looking', 'classy'],
+  style: ['modern', 'clean', 'simple', 'nice', 'nice[- ]looking', 'professional', 'attractive', 'elegant', 'beautiful', 'sleek', 'trendy', 'minimal(?:ist)?', 'premium', 'eye[- ]catching', 'cool', 'fresh', 'stylish', 'fancy', 'user[- ]friendly', 'good[- ]looking', 'classy', 'futuristic', 'co[sz]y'],
   quantity: ['a few', 'some', 'several', 'around', 'about', 'lots(?: of)?', 'a lot of', 'approx(?:\\.|imately)?', 'roughly', 'many', 'a couple of', 'or so', '~'],
   hedge: [
     'maybe', 'may be', 'if possible', 'if (?:the )?budget (?:allows|permits)', "if there(?:'s| is) (?:time|budget)", 'if time (?:allows|permits)', 'if (?:it is |its |it\'s )?feasible', 'if you can', 'if we can', 'if needed', 'if required', 'perhaps', 'probably', 'possibly', 'potentially',
@@ -22,6 +23,7 @@ export const VAGUE_TERMS: Record<Exclude<VagueGroupId, 'question'>, string[]> = 
   deferred: [
     "(?:will|'ll) (?:send|share|provide|give|confirm|decide|tell|let you know)[^.,;!?\\n]{0,40}?\\b(?:later|soon)",
     'to be (?:decided|confirmed|discussed|finali[sz]ed|determined|announced)', 'tbd', 'tbc', 'tba', "(?:not|haven't|hasn't|have not) (?:yet )?(?:been )?(?:decided|finali[sz]ed|confirmed)(?: yet)?", 'undecided', '(?<!no )(?<!sooner or )later(?! than)', "(?:we|i)(?:'ll| will) (?:decide|discuss|figure (?:it|this|that) out)",
+    '(?:still )?(?:figuring|working)(?: (?:it|this|that))? out', 'still deciding', 'yet to (?:decide|confirm|finali[sz]e)',
   ],
 };
 
@@ -68,19 +70,21 @@ export interface TermDefinition {
 
 /** Order matters: more specific entries come first and win overlaps. */
 export const DELIVERABLES: TermDefinition[] = [
-  { name: 'Landing page', pattern: '(?:landing page|one[- ]page(?:r)?(?: web ?site)?|single[- ]page(?: web ?site)?)s?' },
+  { name: 'Landing page', pattern: '(?:landing page|one[- ]page(?:r)?(?: web ?site)?|single[- ]page(?: web ?site)?|(?:fundrais(?:er|ing)|campaign|coming[- ]soon|sales) page)s?' },
   { name: 'E-commerce website', pattern: "(?:e-?commerce|online shopping) (?:web ?site|site|store|platform|portal)|(?:online|web|shopify|woocommerce) (?:store|shop|site)|shopping (?:web ?site|site)", paged: true },
   { name: 'Portfolio website', pattern: 'portfolio (?:web ?)?site', paged: true },
   { name: 'Web app', pattern: 'web(?:[- ]based)? ?app(?:lication)?s?|web portal|(?:customer|client|student|employee) portal', paged: true },
-  { name: 'Mobile app', pattern: '(?:mobile|android|ios|iphone|phone)(?:(?: and |/| & )(?:android|ios|iphone))? app(?:lication)?s?', paged: true },
-  { name: 'Website', pattern: "web ?sites?(?! (?:hosting|traffic|maintenance|content|visitors))|web ?pages?|(?<!on[- ])(?<!construction )(?<!job )(?<!these )(?<!those )(?<!other )sites?(?! (?:visit|map|engineer|plan|manager))", paged: true },
+  { name: 'Mobile app', pattern: '(?:mobile|android|ios|iphone|phone)(?:(?: and |/| & )(?:android|ios|iphone))? app(?:lication)?s?|(?:android|ios)(?:(?: and |/| & )(?:android|ios))?(?: [\\w-]+){1,2} apps?', paged: true },
+  { name: 'Website', pattern: "web ?sites?(?! (?:hosting|traffic|maintenance|content|visitors|budget|costs?))|web ?pages?|micro-?sites?|(?<!on[- ])(?<!construction )(?<!job )(?<!these )(?<!those )(?<!other )sites?(?! (?:visit|map|engineer|plan|manager))", paged: true },
   { name: 'App', pattern: '(?<!whats)app(?! (?:store|notification))s?', paged: true },
+  { name: 'Web portal', pattern: 'portal', paged: true },
   { name: 'Online platform', pattern: '(?:e-?learning|online|learning|web|digital|trading) platform|marketplace', paged: true },
   { name: 'Software system', pattern: '(?:crm|erp|pos|software)(?: (?:system|tool|application))?|(?:management|billing|ticketing|invoic(?:es?|ing)) system|internal tool', paged: true },
-  { name: 'Social media posts', pattern: '(?:social media|instagram|facebook) (?:posts?|creatives?|graphics|banners?)' },
-  { name: 'Brand identity', pattern: '(?:brand(?:ing)? identity|branding(?! guidelines)|brand kit)' },
+  { name: 'Social media posts', pattern: '(?:social media|instagram|facebook) (?:posts?|creatives?|graphics|banners?|(?:highlight )?covers?)' },
+  { name: 'Brand identity', pattern: '(?:brand(?:ing)? identity|branding(?! guidelines)|(?<!our )(?<!the )(?<!existing )brand kit)' },
   { name: 'Logo', pattern: 'logo(?:s| design)?', skipIfOwned: true },
   { name: 'Business cards', pattern: '(?:business|visiting) cards?', skipIfOwned: true },
+  { name: 'Letterhead', pattern: 'letter ?heads?', skipIfOwned: true },
   { name: 'Brochure', pattern: 'brochures?', skipIfOwned: true },
   { name: 'Flyer', pattern: 'fl[iy]ers?|leaflets?|pamphlets?', skipIfOwned: true },
   { name: 'Poster', pattern: 'posters?', skipIfOwned: true },
@@ -92,18 +96,20 @@ export const DELIVERABLES: TermDefinition[] = [
 ];
 
 const VIEW = '(?:show(?:ing|s)?|display(?:ing|s)?|see|view|browse|have|include|including|with|list(?:ing)?)';
-const OBJ = '(?: (?:our|the|my|their|all|a|an|full|complete|digital|online|of|food|daily|latest))*';
+const OBJ = '(?: (?:our|the|my|their|all|a|an|full|complete|digital|online|of|food|daily|latest|\\d[\\d,]*))*';
 
 export const FEATURES: TermDefinition[] = [
   { name: 'Contact form', pattern: '(?:contact(?:[- ]us)?|enquiry|inquiry) form' },
+  { name: 'Lead form', pattern: 'lead(?:[- ](?:capture|generation|gen))? form' },
   { name: 'Feedback form', pattern: 'feedback form' },
   { name: 'Application form', pattern: 'application form' },
   { name: 'Quote request form', pattern: '(?:quote|quotation)(?: request)? form' },
   { name: 'Order tracking', pattern: '(?:order|delivery|shipment) tracking|track(?:ing)?(?: (?:their|an?|the))? (?:orders?|deliver(?:y|ies)|shipments?)' },
   { name: 'Online ordering', pattern: '(?:online|food|takeaway) order(?:s|ing)|order(?:ing)?(?: \\w+)? online|place(?: an?)? orders?|take orders' },
-  { name: 'Online payments', pattern: '(?:online|card|upi|secure) payments?|payment (?:gateway|integration|option|system)s?|pay online|accept payments?|razorpay|stripe|paypal' },
+  { name: 'Online payments', pattern: '(?:online|card|upi|secure) payments?|fees? payments?|payment (?:gateway|integration|option|system)s?|pay online|accept payments?|razorpay|stripe|paypal' },
   { name: 'Booking', pattern: '(?:(?:online|table|appointment|room|class|ticket) )?(?:booking|reservation)s?(?: (?:system|form|page|calendar))?|(?:appointment|class) scheduling|(?:book|reserve|schedule)(?: \\w+)? (?:appointments?|tables?|rooms?|class(?:es)?|slots?|tickets?|sessions?|visits?|online)' },
-  { name: 'User accounts and login', pattern: 'log[- ]?in|sign[- ]?in|sign[- ]?up|user accounts?|(?:\\w+ )?registration|user authentication' },
+  { name: 'Registration or RSVP', pattern: '(?:volunteer|event|attendee|guest|workshop|webinar|course) (?:sign[- ]?up|registration)(?: form)?|registration form|rsvp(?: form)?' },
+  { name: 'User accounts and login', pattern: 'log[- ]?in|sign[- ]?in|sign[- ]?up|user accounts?|(?:\\w+ )?registration(?! (?:micro-?site|site|website|fees?|number|certificate|desk))|user auth(?:entication)?' },
   { name: 'User profiles', pattern: '(?:user|member|customer) profiles?' },
   { name: 'Abandoned cart emails', pattern: 'abandoned[- ]cart (?:emails?|reminders?|recovery)' },
   { name: 'Shopping cart', pattern: '(?:shopping )?(?:cart|basket)(?: page)?' },
@@ -139,6 +145,7 @@ export const FEATURES: TermDefinition[] = [
   { name: 'Invoicing', pattern: 'invoic(?:es?|ing)' },
   { name: 'Discount codes', pattern: '(?:discount|coupon|promo) codes?|coupons' },
   { name: 'File upload', pattern: 'file uploads?|upload(?:ing)? (?:files?|documents?|photos?|images?|resumes?)' },
+  { name: 'File download', pattern: 'downloadable (?:\\w+ )?(?:pdf|resume|cv|brochure|catalogu?e|menu|files?|forms?|guide)(?: (?:resume|cv|brochure|catalogu?e|menu|guide))?' },
   { name: 'Export', pattern: 'export(?:ed|ing)?(?: \\w+)? (?:to|as) (?:pdf|excel|csv)|(?:pdf|excel|csv) export' },
   { name: 'Donations', pattern: '(?:online )?donations?' },
   { name: 'Attendance', pattern: 'attendance(?: tracking)?' },

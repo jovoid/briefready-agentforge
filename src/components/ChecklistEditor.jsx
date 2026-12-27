@@ -1,12 +1,14 @@
 import { useRef, useState } from 'react';
 import { CircleDashed, Plus, Trash2 } from 'lucide-react';
 import { checklistToText } from '../engine/index.ts';
+import { useSettled } from '../state/useSettled.js';
 import AutoTextarea from './AutoTextarea.jsx';
 import CopyButton from './CopyButton.jsx';
 
 export default function ChecklistEditor({ checklist, dispatch }) {
   const [draft, setDraft] = useState('');
   const input = useRef(null);
+  const { moved, settled } = useSettled();
   const agreed = checklist.filter((i) => !i.unresolved);
   const pending = checklist.filter((i) => i.unresolved);
   const done = agreed.filter((i) => i.done).length;
@@ -16,6 +18,14 @@ export default function ChecklistEditor({ checklist, dispatch }) {
     if (draft.trim()) dispatch({ type: 'addItem', text: draft.trim() });
     setDraft('');
     input.current?.focus();
+  };
+
+  // The next item moves up under the pointer, so a double-click removes one item, not two.
+  const remove = (id) => {
+    if (!settled()) return;
+    moved();
+    dispatch({ type: 'removeItem', id });
+    input.current?.focus({ preventScroll: true });
   };
 
   const row = (item) => (
@@ -28,7 +38,7 @@ export default function ChecklistEditor({ checklist, dispatch }) {
         </label>
       )}
       <AutoTextarea value={item.text} aria-label={item.unresolved ? 'Pending item' : 'Checklist item'} onChange={(e) => dispatch({ type: 'editItem', id: item.id, text: e.target.value })} className={item.unresolved ? 'border-dashed text-soft italic' : item.done ? 'text-soft line-through' : ''} />
-      <button type="button" className="btn-icon" aria-label={`Remove: ${item.text}`} title="Remove item" onClick={() => { dispatch({ type: 'removeItem', id: item.id }); input.current?.focus({ preventScroll: true }); }}>
+      <button type="button" className="btn-icon" aria-label={`Remove: ${item.text}`} title="Remove item" onClick={() => remove(item.id)}>
         <Trash2 size={17} aria-hidden="true" />
       </button>
     </li>

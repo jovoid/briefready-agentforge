@@ -22,7 +22,7 @@ export function extractDesign(ctx: Context): Candidate[] {
     };
     for (const m of s.text.matchAll(REFERENCE)) add(s.start + m.index, s.start + m.index + m[0].length, 'reference', 'Design reference');
     for (const m of s.text.matchAll(LIKE_NAME)) add(s.start + m.index, s.start + m.index + m[0].length, 'comparison', 'Comparison to another product', 'It is not stated which parts should be similar.');
-    for (const m of s.text.matchAll(/\b(?:brand(?:ing)? (?:guidelines?|guide|colou?rs?|book)|style guide|brand kit)\b/gi)) add(s.start + m.index, s.start + m.index + m[0].length, 'brand', 'Brand guidelines');
+    for (const m of s.text.matchAll(/\b(?:brand(?:ing)? (?:guidelines?|guide|colou?rs?|book)|style guide|(?:our|the|existing) brand kit)\b/gi)) add(s.start + m.index, s.start + m.index + m[0].length, 'brand', 'Brand guidelines');
     for (const m of s.text.matchAll(COLOURS)) {
       const clause = clauseAt(s, s.start + m.index);
       const isPair = /^black (?:and|&) white$/i.test(m[0]) && ctx.vague.some((h) => h.group === 'style' && h.start >= s.start && h.end <= s.end) || /\b(?:and|&)\b|,/.test(m[0]) && /\bin\s+$/i.test(s.text.slice(0, m.index));

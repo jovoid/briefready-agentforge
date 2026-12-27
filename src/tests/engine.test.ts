@@ -227,9 +227,28 @@ describe('an event date beside the deadline', () => {
       const { questions, coverage: c } = analyse(text);
       expect(slot(text, 'deadline'), text).toBe('unclear');
       expect(quoteOf(text, 'Date mentioned')).toBe('Our wedding is on 5 March 2027');
-      expect(questions.filter((q) => q.slot === 'deadline').map((q) => q.text)).toEqual(['You mentioned “Our wedding is on 5 March 2027” and also “by 1 February 2027”. Is the second one the final delivery deadline, with the first only for reference?']);
+      expect(questions.filter((q) => q.slot === 'deadline').map((q) => q.text)).toEqual(['You mentioned “Our wedding is on 5 March 2027”. Is “by 1 February 2027” the final delivery deadline, with the other date only for reference?']);
       expect(c).toEqual({ unclear: 1, missing: 11, gaps: 12, questions: 12, merged: 0, superseded: 0 });
     }
+  });
+  it('records every event date, and names each one in the question', () => {
+    const events = 'Our wedding is on 5 March 2027 and our reception is on 8 March 2027.';
+    const mentioned = (text: string) => analyse(text).findings.filter((f): f is EvidenceFinding => f.kind === 'mentioned');
+    const asked = (text: string) => analyse(text).questions.filter((q) => q.slot === 'deadline').map((q) => q.text);
+    expect(mentioned(events).map((f) => [f.quote, f.start, f.end])).toEqual([['Our wedding is on 5 March 2027', 0, 30], ['our reception is on 8 March 2027', 35, 67]]);
+    expect(asked(events)).toEqual(['You mentioned “Our wedding is on 5 March 2027” and “our reception is on 8 March 2027”. What is the exact deadline, including day, month and year?']);
+    expect(analyse(events).coverage).toMatchObject({ unclear: 2, merged: 1, superseded: 0 });
+    const three = `${events} The brunch party is on 9 March 2027. The site must be live by 1 February 2027.`;
+    expect(mentioned(three)).toHaveLength(3);
+    expect(asked(three)).toEqual(['You mentioned “Our wedding is on 5 March 2027”, “our reception is on 8 March 2027” and “The brunch party is on 9 March 2027”. Is “by 1 February 2027” the final delivery deadline, with the other dates only for reference?']);
+    const { gaps, questions, merged, superseded } = analyse(three).coverage;
+    expect(questions + merged + superseded).toBe(gaps);
+    expect(mentioned('Our wedding is on 5 March 2027. Yes, the wedding is on 5 March 2027. We need a website.')).toHaveLength(1);
+  });
+  it('keeps every milestone', () => {
+    const text = 'We need a website. First draft by 5 January 2027, second draft by 12 January 2027, launch on 1 February 2027.';
+    expect(analyse(text).brief.find((b) => b.id === 'milestones')!.value).toBe('- by 5 January 2027\n- by 12 January 2027');
+    expect(slot(text, 'deadline')).toBe('confirmed');
   });
   it('never leaves an open decision without a question, whatever is combined', () => {
     const parts = ['Our wedding is on 5 March 2027', 'the site must be live by 1 February 2027', 'ready by 1 February', 'ASAP', 'The timing is flexible', 'maybe a draft by 10 January', 'First draft by 5 January 2027', 'by Friday', 'final launch on 20 January 2027', 'deadline TBD', 'no rush', 'deliver before 2 April 2027'];

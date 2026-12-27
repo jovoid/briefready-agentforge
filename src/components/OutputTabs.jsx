@@ -4,9 +4,10 @@ import BriefEditor from './BriefEditor.jsx';
 import ChecklistEditor from './ChecklistEditor.jsx';
 import QuestionsPanel from './QuestionsPanel.jsx';
 import ReviewPanel from './ReviewPanel.jsx';
-import { isStale } from '../state/appState.js';
+import { isStale, TAB_IDS } from '../state/appState.js';
 
-const TABS = [['review', 'Review'], ['brief', 'Brief'], ['checklist', 'Checklist'], ['questions', 'Questions']];
+const LABELS = { review: 'Review', brief: 'Brief', checklist: 'Checklist', questions: 'Questions' };
+const TABS = TAB_IDS.map((id) => [id, LABELS[id]]);
 
 const EMPTY = {
   review: 'Each point in the request appears here as Confirmed, Unclear or Missing, with the client’s exact words as evidence.',
@@ -15,9 +16,10 @@ const EMPTY = {
   questions: 'Questions to send back to the client appear here, covering the gaps in the request.',
 };
 
-export default function OutputTabs({ state, dispatch, tab, setTab, panelRef }) {
+export default function OutputTabs({ state, dispatch, panelRef }) {
   const buttons = useRef({});
-  const { analysis } = state;
+  const { analysis, tab } = state;
+  const setTab = (id) => dispatch({ type: 'tab', tab: id });
 
   const onKeyDown = (e) => {
     const at = TABS.findIndex(([id]) => id === tab);

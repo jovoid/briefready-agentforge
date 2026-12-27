@@ -1,4 +1,7 @@
+import { EXAMPLE_REQUEST } from '../data/example.js';
 import { analyse, isEmptyRequest } from '../engine/index.ts';
+
+export const TAB_IDS = ['review', 'brief', 'checklist', 'questions'];
 
 /**
  * All application state. Generated outputs are copied in once, when the user
@@ -14,6 +17,7 @@ export const initialState = {
   edited: false,
   /** The finding highlighted in the request: { id, status, label, start, end }. */
   trace: null,
+  tab: 'review',
   nextId: 1,
 };
 
@@ -32,19 +36,30 @@ function toggleTrace(state, id) {
   return { ...state, trace: { id, status, label: name, start, end } };
 }
 
+function analyseRequest(state) {
+  if (isEmptyRequest(state.request)) return { ...state, error: 'Paste a client request first. There is no text to analyse.' };
+  const shown = { ...state, error: '', trace: null, tab: 'review' };
+  // Nothing changed since the last analysis, for example after a double-click.
+  if (state.analysis?.text === state.request && !state.edited) return shown;
+  try {
+    const analysis = analyse(state.request);
+    return { ...shown, analysis, brief: analysis.brief, checklist: analysis.checklist, questions: analysis.questions, edited: false };
+  } catch {
+    return { ...state, error: 'This request could not be analysed. Your text is unchanged. Try removing unusual symbols, then analyse again.' };
+  }
+}
+
 export function reducer(state, action) {
   switch (action.type) {
     case 'request':
       return { ...state, request: action.text, error: '', trace: null };
-    case 'analyse': {
-      if (isEmptyRequest(state.request)) return { ...state, error: 'Paste a client request first. There is no text to analyse.' };
-      try {
-        const analysis = analyse(state.request);
-        return { ...state, error: '', analysis, brief: analysis.brief, checklist: analysis.checklist, questions: analysis.questions, edited: false, trace: null };
-      } catch {
-        return { ...state, error: 'This request could not be analysed. Your text is unchanged. Try removing unusual symbols, then analyse again.' };
-      }
-    }
+    case 'analyse':
+      return analyseRequest(state);
+    case 'example':
+      // Offered only on an empty page, so it can never replace work.
+      return state.request || state.analysis ? state : analyseRequest({ ...state, request: EXAMPLE_REQUEST });
+    case 'tab':
+      return { ...state, tab: action.tab };
     case 'trace':
       return toggleTrace(state, action.id);
     case 'clearTrace':

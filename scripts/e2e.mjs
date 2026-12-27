@@ -90,7 +90,9 @@ const until = async (expression, what) => {
 const viewport = (width, height) => send('Emulation.setDeviceMetricsOverride', { width, height, deviceScaleFactor: 1, mobile: width < 700 });
 
 const byText = (text, scope = 'button,a') => `[...document.querySelectorAll(${JSON.stringify(scope)})].find((e) => e.textContent.trim().startsWith(${JSON.stringify(text)}))`;
-async function click(target) {
+// The app ignores a second click on these buttons for a moment, because they move.
+let guardedAt = 0;
+async function click(target, times = 1) {
   await until(`Boolean(${target})`, target);
   // Tracing scrolls the page smoothly, so wait until the target stops moving.
   const p = await evaluate(`(async () => {
@@ -105,7 +107,11 @@ async function click(target) {
     }
     return { x: r.x + r.width / 2, y: r.y + r.height / 2 };
   })()`);
-  for (const type of ['mousePressed', 'mouseReleased']) await send('Input.dispatchMouseEvent', { type, ...p, button: 'left', clickCount: 1 });
+  const guarded = await evaluate(`(() => { const e = ${target}; return Boolean(e.closest('main > section:first-child') || e.getAttribute('aria-label')?.startsWith('Remove: ')); })()`);
+  if (guarded) await new Promise((r) => setTimeout(r, Math.max(0, guardedAt + 400 - Date.now())));
+  // A double-click sends both clicks to the same place, whatever is there by then.
+  for (let n = 1; n <= times; n++) for (const type of ['mousePressed', 'mouseReleased']) await send('Input.dispatchMouseEvent', { type, ...p, button: 'left', clickCount: n });
+  if (guarded) guardedAt = Date.now();
 }
 const key = async (name, code, modifiers = 0) => {
   for (const type of ['keyDown', 'keyUp']) await send('Input.dispatchKeyEvent', { type, key: name, code: name === ' ' ? 'Space' : name.length === 1 ? `Key${name.toUpperCase()}` : name, windowsVirtualKeyCode: code, modifiers, ...(name === 'Enter' && type === 'keyDown' ? { text: '\r' } : {}) });
@@ -473,6 +479,198 @@ try {
       expect(!over.length, `Overflows at ${width}px: ${over}`);
     }
     await viewport(1360, 850);
+  });
+  // Autosave, recovery and rough handling.
+  const KEY = 'briefready_state_v1';
+  const stored = () => evaluate(`localStorage.getItem('${KEY}')`);
+  const reload = async () => {
+    await evaluate('window.__old = true');
+    await send('Page.reload');
+    await until(`!window.__old && Boolean(${q('#request')})`, 'the reloaded page');
+  };
+  const clearAll = async () => {
+    await click(byText('Clear All'));
+    if (await evaluate(`Boolean(${q('[role=alertdialog]')})`)) await click(byText('Clear everything'));
+    await until(`${q('#request')}.value === '' && document.body.textContent.includes('Nothing analysed yet')`, 'the empty page');
+  };
+  const openTab = `${q('[role=tab][aria-selected=true]')}.textContent`;
+  await step('Autosave: the request, edits, open tab and warning survive a refresh', async () => {
+    await analyseText(REQUEST);
+    await tab('Brief');
+    await type(q('#brief-title'), 'Saved title');
+    await tab('Checklist');
+    const rows = `document.querySelectorAll('[role=tabpanel] li')`;
+    await click(q('[role=tabpanel] input[type=checkbox]'));
+    await type(`${rows}[1].querySelector('textarea')`, 'Saved item');
+    await type(`${rows}[3].querySelector('textarea')`, 'Saved pending item');
+    await click(`${rows}[2].querySelector('button')`);
+    await type(q('#new-item'), 'Added before refresh');
+    await key('Enter', 13);
+    const list = () => evaluate(`[...document.querySelectorAll('[role=tabpanel] li')].map((li) => [li.querySelector('textarea').value, li.querySelector('input')?.checked ?? null])`);
+    const before = JSON.stringify(await list());
+    await tab('Questions');
+    await type(question(2), 'Saved question?');
+    await type(q('#request'), `${REQUEST} Thanks!`);
+    await reload();
+    expect((await evaluate(openTab)) === 'Questions', 'The open tab was not restored.');
+    expect((await evaluate(`${q('#request')}.value`)) === `${REQUEST} Thanks!`, 'The request was not restored.');
+    expect(await evaluate(`document.body.textContent.includes('You changed the request.')`), 'The outdated-results warning was lost.');
+    expect((await evaluate(`${question(2)}.value`)) === 'Saved question?', 'The question edit was lost.');
+    await tab('Checklist');
+    expect(JSON.stringify(await list()) === before && before.includes('Saved pending item') && before.includes('Added before refresh'), `Checklist: ${before} became ${JSON.stringify(await list())}`);
+    await tab('Brief');
+    expect((await evaluate(`${q('#brief-title')}.value`)) === 'Saved title', 'The brief edit was lost.');
+    await click(byText('Analyse'));
+    await until(`Boolean(${q('[role=alertdialog]')})`, 'the warning before replacing restored edits');
+    await click(byText('Keep my edits'));
+  });
+  await step('Autosave: a highlight does not survive a refresh, and quotes still match', async () => {
+    await clearAll();
+    await analyseText(REQUEST);
+    await click(cardButton('Contact form'));
+    await until(`Boolean(${q('#request-view mark')})`, 'the highlight');
+    await reload();
+    await noTrace(REQUEST);
+    const shown = await evaluate(`[...document.querySelectorAll('blockquote')].map((b) => [b.querySelector('p').textContent.slice(1, -1), ...b.querySelector('footer').textContent.match(/\\d+/g).map(Number)])`);
+    expect(shown.length === 11 && shown.every(([quote, a, b]) => REQUEST.slice(a, b) === quote), 'A restored quote does not match.');
+  });
+  await step('Autosave: Clear All deletes the saved copy', async () => {
+    expect((await stored())?.includes('bakery'), 'Nothing was saved.');
+    await clearAll();
+    expect((await stored()) === null, 'The saved copy is still there.');
+    await reload();
+    expect(await evaluate(`${q('#request')}.value === '' && document.body.textContent.includes('Nothing analysed yet') && Boolean(${byText('Use an example')})`), 'The page is not empty after a refresh.');
+  });
+  await step('Autosave: damaged saved data is removed and the app opens empty', async () => {
+    for (const bad of ['{not json', '[]', '{"version":1}', '{"version":99,"requestText":"old"}']) {
+      await evaluate(`localStorage.setItem('${KEY}', ${JSON.stringify(bad)})`);
+      await reload();
+      expect(await evaluate(`${q('#request')}.value === '' && document.body.textContent.includes('Nothing analysed yet')`), `Did not recover from ${bad}`);
+      expect((await stored()) === null, `Kept ${bad}`);
+    }
+    expect(await evaluate(`${q('footer')}.textContent.includes('saves automatically in this browser')`), 'The footer does not mention autosave.');
+  });
+  await step('Autosave: the app works, and says so, when storage is blocked or full', async () => {
+    for (const source of [
+      `Object.defineProperty(window, 'localStorage', { get() { throw new DOMException('Denied', 'SecurityError'); } });`,
+      `Storage.prototype.setItem = () => { throw new DOMException('Full', 'QuotaExceededError'); };`,
+    ]) {
+      const { identifier } = await send('Page.addScriptToEvaluateOnNewDocument', { source });
+      await reload();
+      await until(`${q('footer')}.textContent.includes('Autosave is not available')`, 'the storage warning');
+      await type(q('#request'), REQUEST);
+      await click(byText('Analyse'));
+      await until(`document.querySelectorAll('blockquote').length === 11`, 'findings without storage');
+      await tab('Brief');
+      await type(q('#brief-title'), 'Kept in memory');
+      await tab('Review');
+      await tab('Brief');
+      expect((await evaluate(`${q('#brief-title')}.value`)) === 'Kept in memory', 'Work was lost while the page was open.');
+      await clearAll();
+      await send('Page.removeScriptToEvaluateOnNewDocument', { identifier });
+    }
+    await reload();
+  });
+  await step('Double-clicks: Example, Analyse, Clear All, Add, Remove and Copy act once', async () => {
+    await click(byText('Use an example'), 2);
+    await until(`document.querySelectorAll('blockquote').length === 11`, 'the analysed example');
+    expect((await evaluate(`${q('#request')}.value`)) === REQUEST, 'The example is wrong.');
+    await click(byText('Analyse'), 2);
+    expect((await evaluate(`document.querySelectorAll('blockquote').length`)) === 11 && !(await evaluate(`Boolean(${q('[role=alertdialog]')})`)), 'Analysing twice changed the results.');
+    await tab('Checklist');
+    const rows = `document.querySelectorAll('[role=tabpanel] li')`;
+    const before = await evaluate(`${rows}.length`);
+    await type(q('#new-item'), 'Once only');
+    await click(byText('Add item'), 2);
+    await until(`${rows}.length === ${before + 1}`, 'one added item');
+    await click(`${rows}[0].querySelector('button')`, 2);
+    await until(`${rows}.length === ${before}`, 'one removed item');
+    await new Promise((r) => setTimeout(r, 100));
+    expect((await evaluate(`${rows}.length`)) === before, 'A double-click removed two items.');
+    await click(byText('Copy checklist'), 2);
+    await until(`${q('[role=tabpanel] [role=status]')}.textContent.trim() === 'Copied'`, 'one copy message');
+    expect((await clipboard()).split('Once only').length === 2, 'The copied list is wrong.');
+    await tab('Questions');
+    await click(byText('Copy as one message'), 2);
+    await until(`${q('[role=tabpanel] [role=status]')}.textContent.trim() === 'Copied'`, 'one copy message');
+    for (const name of ['Analyse', 'Clear All']) {
+      await click(byText(name), 2);
+      await until(`Boolean(${q('[role=alertdialog]')})`, `the question after double-clicking ${name}`);
+      await new Promise((r) => setTimeout(r, 100));
+      expect((await evaluate(`Boolean(${q('[role=alertdialog]')}) && ${q('#request')}.value`)) === REQUEST, `Double-clicking ${name} answered its own question.`);
+      await click(byText('Keep my edits'));
+    }
+    await click(byText('Clear All'));
+    await click(byText('Clear everything'), 2);
+    await until(`${q('#request')}.value === ''`, 'the cleared page');
+    await new Promise((r) => setTimeout(r, 100));
+    expect((await evaluate(`${q('#request')}.value === '' && !document.querySelector('[role=alert]')`)), 'The second click pressed another button.');
+  });
+  await step('Empty, symbol-only and gibberish input never breaks or wipes work', async () => {
+    await analyseText(REQUEST);
+    await tab('Brief');
+    await type(q('#brief-title'), 'Still here');
+    for (const text of ['   \n  ', '!!! ??? ...', '🚀✨🎉']) {
+      await type(q('#request'), text);
+      await click(byText('Analyse'));
+      await until(`${q('[role=alert]')}?.textContent.includes('There is no text to analyse')`, `a message for ${JSON.stringify(text)}`);
+      expect((await evaluate(`${q('#brief-title')}.value`)) === 'Still here', 'The brief was lost.');
+    }
+    await clearAll();
+    await analyseText('asdf qwer zxcv ;;; 🚀 lkj');
+    expect((await evaluate(`document.querySelectorAll('blockquote').length`)) === 0, 'Gibberish produced a quote.');
+    for (const name of ['Brief', 'Checklist', 'Questions']) {
+      await tab(name);
+      expect((await evaluate(`${q('#output-panel')}.innerText.trim().length`)) > 20, `${name} is blank.`);
+    }
+  });
+  await step('Over 20,000 characters stay responsive, and survive a refresh', async () => {
+    const long = `${REQUEST}\n\n`.repeat(90) + 'on 5 March 2027 and '.repeat(100);
+    expect(long.length > 20000, 'Too short.');
+    await clearAll();
+    await type(q('#request'), long);
+    // Clear All was just pressed, so wait until the double-click guard ends.
+    await new Promise((r) => setTimeout(r, 400));
+    const ms = await evaluate(`(async () => { const t = performance.now(); ${byText('Analyse')}.click(); while (!document.querySelector('blockquote') && performance.now() - t < 10000) await new Promise((r) => setTimeout(r, 5)); await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))); return performance.now() - t; })()`);
+    expect(ms < 3000, `Analysis and drawing took ${Math.round(ms)} ms.`);
+    await click(cardButton('Contact form'));
+    await until(markInView, 'the highlight in a long request');
+    await reload();
+    expect((await evaluate(`${q('#request')}.value`)) === long, 'The long request was not restored.');
+    await clearAll();
+  });
+  await step('Script tags stay plain text in every tab, the highlight and the preview', async () => {
+    const nasty = `<script>window.hacked = 1</script> <b>Need a landing page</b> 🚀✨ with <img src=x onerror="window.hacked=2"> a contact form maybe. Budget: around €1,200 <i>max</i>.`;
+    await analyseText(nasty);
+    for (const name of ['Contact form', 'Landing page']) {
+      await click(cardButton(name));
+      await until(`${q('#request-view mark')}?.parentElement.textContent === ${JSON.stringify(nasty)}`, 'the whole text in the highlight');
+    }
+    for (const name of ['Brief', 'Checklist', 'Questions']) {
+      await tab(name);
+      if (name === 'Brief') await type(q('#brief-title'), nasty);
+      if (name === 'Questions') {
+        await type(question(1), nasty);
+        await click(byText('Preview message'));
+        await until(`${q(preview)}.textContent.includes(${JSON.stringify(nasty)})`, 'markup as text in the preview');
+      }
+      expect(!(await evaluate(`Boolean(window.hacked || document.querySelector('main script, main img, main b, main i'))`)), `Markup ran or was drawn on ${name}.`);
+    }
+    await reload();
+    expect(!(await evaluate(`Boolean(window.hacked || document.querySelector('main script, main img, main b, main i'))`)), 'Markup ran after a refresh.');
+    await clearAll();
+  });
+  await step('Restored work and the empty page fit at every width', async () => {
+    for (const empty of [true, false]) {
+      if (!empty) await click(byText('Use an example'));
+      for (const [width, height] of [[1360, 850], [1024, 768], [768, 1024], [375, 812], [320, 640]]) {
+        await viewport(width, height);
+        await reload();
+        expect((await evaluate('document.documentElement.scrollWidth - document.documentElement.clientWidth')) <= 0, `Overflows at ${width}px`);
+        expect((await evaluate('scrollY')) === 0, `A refresh moved the page at ${width}px`);
+      }
+      await viewport(1360, 850);
+    }
   });
   await step('Nothing is sent over the network after the page loads', async () => {
     const origin = new URL(url).origin;

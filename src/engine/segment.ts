@@ -36,6 +36,9 @@ export function looseSpaces(pattern: string): string {
 
 const ABBREVIATION = /(?:^|[\s(])(?:rs|e\.g|i\.e|mr|mrs|ms|dr|no|approx|vs|inc|ltd|st|jan|feb|mar|apr|jun|jul|aug|sep|sept|oct|nov|dec|a\.s\.a\.p)$/i;
 
+/** A title is always followed by a name, so it never ends a sentence. */
+const TITLE = /(?:^|[\s(])(?:mr|mrs|ms|dr|prof)$/i;
+
 const DANGLING = 'a|an|the|and|or|with|for|to|of|our|my|your|in|on|at|by|from|is|are|will|should|can|that|which|also|need|want|have';
 
 /** An email may break lines mid-sentence; a chat message puts one point per line. */
@@ -43,6 +46,20 @@ function isWrapped(line: string, next: string): boolean {
   if (!/^[a-z]/.test(next) || /[.!?:;]\s*$/.test(line)) return false;
   if (new RegExp(`\\b(?:${DANGLING})\\s*$`, 'i').test(line)) return true;
   return line.length >= 50 && (next.length >= 45 || new RegExp(`^(?:${DANGLING})\\b`).test(next));
+}
+
+/**
+ * No real sentence is this long. Pasted text without any full stop is read in
+ * parts, so analysis time grows with the length and not with its square.
+ */
+const LONGEST_SENTENCE = 800;
+
+/** Where to end a part: after a comma, else at a space, else at the limit. */
+function cutPoint(norm: string, from: number): number {
+  const part = norm.slice(from, from + LONGEST_SENTENCE);
+  const at = [part.lastIndexOf(', ') + 1, part.lastIndexOf(' ')].find((i) => i > LONGEST_SENTENCE / 2);
+  // Never cut an emoji in half.
+  return from + (at ?? (/[\uD800-\uDBFF]$/.test(part) ? part.length - 1 : part.length));
 }
 
 function splitRanges(norm: string): Array<[number, number]> {
@@ -53,6 +70,12 @@ function splitRanges(norm: string): Array<[number, number]> {
     let b = to;
     while (a < b && /\s/.test(norm[a]!)) a++;
     while (b > a && /\s/.test(norm[b - 1]!)) b--;
+    while (b - a > LONGEST_SENTENCE) {
+      const cut = cutPoint(norm, a);
+      out.push([a, cut]);
+      a = cut;
+      while (a < b && /\s/.test(norm[a]!)) a++;
+    }
     if (b > a) out.push([a, b]);
     from = to;
   };
@@ -69,7 +92,8 @@ function splitRanges(norm: string): Array<[number, number]> {
       const next = norm[end];
       const glued = ch === '.' && /[a-z]/.test(norm[i - 1] ?? '') && /[A-Z]/.test(next ?? '') && !/^(?:JS|IO|NET)\b/.test(norm.slice(end));
       const boundary = next === undefined || /\s/.test(next) || glued;
-      const abbreviation = ch === '.' && end === i + 1 && ABBREVIATION.test(norm.slice(Math.max(0, i - 10), i)) && next !== undefined && !/^\s+[A-Z]/.test(norm.slice(end));
+      const word = norm.slice(Math.max(0, i - 10), i);
+      const abbreviation = ch === '.' && end === i + 1 && next !== undefined && (TITLE.test(word) || ABBREVIATION.test(word) && !/^\s+[A-Z]/.test(norm.slice(end, end + 12)));
       if (boundary && !abbreviation) {
         push(end);
         i = end - 1;

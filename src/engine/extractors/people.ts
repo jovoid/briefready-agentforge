@@ -2,7 +2,7 @@ import { clauseAt, hitsIn, makeCandidate, read, unionSpan, type Context } from '
 import type { Sentence } from '../segment';
 import type { Candidate, FindingSlot, VagueHit } from '../types';
 
-const CONTENT = '(?:photo(?:graph)?s?|pictures?|images?|pics|text|texts|copy|content|contents|logos?|videos?|(?:product |menu )?descriptions?|write-?ups?|assets|artwork|material|menu(?: items| text)?)';
+const CONTENT = '(?:photo(?:graph)?s?|pictures?|images?|pics|text|texts|copy|content|contents|logos?|videos?|(?:product |menu )?descriptions?|write-?ups?|assets|artwork|clips|footage|recordings|bios?|material|menu(?: items| text)?)';
 const LIST = `${CONTENT}\\b(?:(?:\\s*(?:,|&|/|and|or)\\s*(?:and\\s+)?)+(?:all |the |our |some )*${CONTENT}\\b)*`;
 const WHEN = '(?:\\s*,?\\s*(?:later(?: on)?|soon|tomorrow|next \\w+|this (?:week|month)|in a (?:few|couple of) \\w+|by [^,.;!?]{3,25}|before [^,.;!?]{3,25}|on (?:the )?\\d[^,.;!?]{2,15}|once [^,.;!?]{3,40}|when [^,.;!?]{3,40}))?';
 const CLIENT = "(?:we|i|my \\w+|our \\w+(?: team)?)";
@@ -11,9 +11,14 @@ const SENDS = '(?:send|share|provide|give|supply|write|upload|email|prepare|take
 
 const CONTENT_RULES: Array<{ regex: RegExp; owner: 'client' | 'builder' | 'unknown' }> = [
   { regex: new RegExp(`\\b${CLIENT}(?:\\s+(?:will|can|shall|would|are going to|am going to|have to)|'ll)\\s+(?:also\\s+)?${SENDS}\\b[^.;!?]{0,40}?\\b${LIST}${WHEN}`, 'gi'), owner: 'client' },
+  // "Will share menu pics": the client leaves out "I".
+  { regex: new RegExp(`(?<=^\\W*|[,.;!]\\s*)(?:will|can)\\s+(?:also\\s+)?${SENDS}\\b[^.;!?]{0,40}?\\b${LIST}${WHEN}(?!\\?)`, 'gi'), owner: 'client' },
+  // "We provide bios and photos by 5 January": a time shows it is a promise, not their trade.
+  { regex: new RegExp(`\\b${CLIENT}\\s+(?:send|share|provide|give|supply|upload|email)\\b[^.;!?]{0,40}?\\b${LIST}\\s+(?:by|before|on|next|this|later|tomorrow|once|when)\\b[^,.;!?]{0,30}`, 'gi'), owner: 'client' },
   { regex: new RegExp(`\\b${CLIENT}(?:\\s+(?:already\\s+)?have|'ve(?: got)?)\\s+(?:already\\s+)?(?:all\\s+|the\\s+|our\\s+|some\\s+|good\\s+|professional\\s+|high[- ]quality\\s+)*${LIST}(?:\\s+(?:ready|prepared|available))?`, 'gi'), owner: 'client' },
   { regex: new RegExp(`\\b${LIST}\\s+(?:is|are)\\s+(?:already\\s+|all\\s+)?(?:ready|attached|available|done|prepared)`, 'gi'), owner: 'client' },
-  { regex: new RegExp(`\\b${LIST}\\s+(?:will|to)\\s+be\\s+(?:provided|supplied|sent|shared|given|written)(?:\\s+(?:by|from)\\s+(?:us|me|our (?:side|team)|my side))?${WHEN}`, 'gi'), owner: 'unknown' },
+  { regex: new RegExp(`^\\W*(?:content|text|copy|photos?|images?|pictures?|material)\\s+ready\\b${WHEN}`, 'gi'), owner: 'client' },
+  { regex: new RegExp(`\\b${LIST}\\s+(?:will|to)\\s+be\\s+(?:provided|supplied|sent|shared|given|written|uploaded)(?:\\s+(?:by|from)\\s+(?:us|me|our (?:side|team)|my side))?${WHEN}`, 'gi'), owner: 'unknown' },
   { regex: new RegExp(`\\b${BUILDER}(?:\\s+(?:will|should|must|can|need to|needs to|have to|would))?(?:'ll|'d)?\\s+(?:also\\s+|please\\s+)?(?:have to |need to )?(?:write|create|provide|supply|source|find|arrange|take|handle|prepare)\\b[^.;!?]{0,30}?\\b${LIST}`, 'gi'), owner: 'builder' },
   { regex: new RegExp(`\\b(?:please|need (?:someone|you|help) to|need)\\s+(?:(?:write|source|find|arrange)\\b[^.;!?]{0,25}?\\b${LIST}|copywriting|content writing)`, 'gi'), owner: 'builder' },
   { regex: /\b(?:use|using) (?:free )?stock (?:photos|images|pictures)\b/gi, owner: 'builder' },
@@ -96,11 +101,14 @@ function partyFor(s: Sentence, position: number): { party: Party; start: number;
   const actors = [...before.matchAll(/\b(?:(we|i|our \w+|my \w+)(?=\s|')|(you|your team|please|include|including|should include|set ?up|arrange|handle|take care of|manage)\b)/gi)];
   const last = actors.at(-1);
   const after = w.text.slice(w.offset);
-  const passive = /\b(?:by|with|from|on) (us|me|our (?:side|end|team)|my (?:side|end)|you(?:r (?:side|end|team))?)\b/i.exec(after);
+  const passive = /\b(?:by|with|from|on) (us|me|our (?:side|end|team|(?:own )?(?:[\w-]+ )?(?:account|server|hosting))|my (?:side|end|(?:own )?(?:[\w-]+ )?(?:account|server|hosting))|you(?:r (?:side|end|team))?)\b/i.exec(after);
   const lacks = /\b(?:don't|do not|haven't|no|not) (?:\w+ )?(?:have|got|bought)?\b[^,;]*$/i.test(before) && !/\bno problem\b/i.test(before);
   const end = w.start + w.text.trimEnd().replace(/[.!?]+$/, '').length;
   if (passive) return { party: /^you/i.test(passive[1]!) ? 'builder' : 'client', start: w.start, end: position + passive.index + passive[0].length, lacks };
   if (/\bincluded\b/i.test(after)) return { party: 'builder', start: position, end, lacks };
+  // "Hosting you handle", "Domain: we already own it": the owner comes second.
+  const owner = /\b(?:(we|i)|you|your team)(?:\s+(?:will|can|should|already)|'ll|'ve)*\s+(?:own|have|got|bought|registered|handle|arrange|manage|provide|pay|take care|set up|do)\b(?!\s+(?:not?|any)\b)/i.exec(after);
+  if (owner && !last) return { party: owner[1] ? 'client' : 'builder', start: w.start, end, lacks: false };
   if (!last) return { party: null, start: w.start, end, lacks };
   const start = w.start + last.index;
   if (last[2]) {
@@ -125,6 +133,12 @@ export function extractHosting(ctx: Context, gaps: Gap[]): Candidate[] {
       for (const m of s.text.matchAll(regex)) {
         const start = s.start + m.index;
         const { party, start: a, end: b, lacks } = partyFor(s, start);
+        // "₹18,000 (not including domain)" is about the price, not a refusal.
+        const apart = /\b(?:not including|excluding|excl\.?|not incl\.?)\s+(?:the\s+)?(?:\w+\s+(?:and|or|&)\s+)?$/i.exec(s.text.slice(0, m.index));
+        if (apart) {
+          out.push(makeCandidate(ctx, { slot: 'hosting', kind: name.toLowerCase(), status: 'unclear', name, start: s.start + apart.index, end: start + m[0].length, explanation: 'The price leaves this out. Who arranges and pays for it is not stated.' }));
+          continue;
+        }
         const reading = read(ctx, s, start);
         if (reading.kind === 'excluded') {
           out.push(makeCandidate(ctx, { slot: 'hosting', kind: name.toLowerCase(), status: 'confirmed', name: `No ${name.toLowerCase()} needed`, start: reading.start, end: Math.max(reading.end ?? 0, start + m[0].length) }));
@@ -185,7 +199,7 @@ export function extractRevisions(ctx: Context): Candidate[] {
       const start = s.start + m.index;
       const end = start + m[0].length;
       const reading = read(ctx, s, start);
-      const near = hitsIn(ctx, start - 10, end, ['quantity']);
+      const near = hitsIn(ctx, Math.max(s.start, start - 10), end, ['quantity']);
       const hits = reading.kind === 'unclear' ? reading.hits : near;
       const why = reading.kind === 'unclear' ? reading.why : near.length || !m[1] ? 'Revisions are mentioned, but the number of rounds is not stated.' : m[2] ? 'A range is given, not a final number.' : '';
       const [a, b] = unionSpan(start, end, hits, s);
@@ -210,9 +224,10 @@ export function extractAcceptance(ctx: Context, gaps: Gap[]): Candidate[] {
       const why = soft.length ? `“${soft[0]!.quote}” leaves the condition open.` : loose ? `“${loose[0]}” is a matter of opinion and cannot be checked.` : '';
       out.push(makeCandidate(ctx, { slot: 'acceptance', kind: 'criteria', status: why ? 'unclear' : 'confirmed', name: 'Acceptance criteria', start, end, explanation: why, hits: soft }));
     }
-    const approver = /\b((?:we|i|my \w+(?: [A-Z]\w+)?|our \w+(?: [A-Z]\w+)?|[A-Z]\w+(?: [A-Z]\w+)?)(?:'ll| will| must| has to| have to| needs? to| should)\s+(?:also\s+|finally\s+)?(?:approve|sign off|give (?:the )?(?:final )?approval|review and approve))\b([^.;!?]*)/.exec(s.text)
+    const approver = /\b((?:we|i|my \w+(?: [A-Z]\w+)?|our \w+(?: [A-Z]\w+)?|(?:(?:Dr|Mr|Mrs|Ms|Prof)\.?\s+)?[A-Z]\w+(?: [A-Z]\w+)?)(?:'ll| will| must| has to| have to| needs? to| should)\s+(?:also\s+|finally\s+)?(?:approve|sign off|give (?:the )?(?:final )?approval|review and approve))\b([^.;!?]*)/.exec(s.text)
       ?? /\b((?:we|i|my \w+|our \w+|the \w+)(?:'ll| will| must| has to| have to| needs? to| should)\s+(?:also\s+)?(?:approve|sign off))\b([^.;!?]*)/i.exec(s.text)
-      ?? /\b((?:final )?(?:approval|sign[- ]?off) (?:by|from|will be (?:by|from|given by)|is with) (?:me|us|(?:my|our|the) \w+|[A-Z]\w+))\b([^.;!?]*)/i.exec(s.text);
+      ?? /\b((?:my \w+|our \w+|(?:(?:Dr|Mr|Mrs|Ms|Prof)\.?\s+)?[A-Z]\w+(?: [A-Z]\w+)?)\s+(?:signs off|gives (?:the )?(?:final )?approval|approves (?:the )?(?:final|work|designs?|site|website|project)))\b([^.;!?]*)/.exec(s.text)
+      ?? /\b((?:final )?(?:approval|sign[- ]?off) (?:by|from|will be (?:by|from|given by)|is with|comes? from|rests with) (?:me|us|(?:my|our|the) \w+|[A-Z]\w+))\b([^.;!?]*)/i.exec(s.text);
     if (approver && !APP_OBJECT.test(approver[2]!) && !criteria) {
       const start = s.start + approver.index;
       const end = start + approver[0].trimEnd().length;
@@ -262,13 +277,13 @@ export function extractResponsibilities(ctx: Context): Candidate[] {
 }
 
 const NOT_A_BUSINESS = /^(?:bit|little|lot|fan|question|meeting|idea|website|site|app|domain|budget|deadline|logo|problem|few|plan|project|look|big fan|requirement)\b/i;
-const BUSINESS_NOUN = '(?:bakery|cafe|café|restaurant|shop|store|boutique|salon|gym|clinic|school|academy|college|hotel|company|business|startup|start-up|agency|studio|firm|ngo|charity|farm|garage|pharmacy|hospital|library|club|team|brand|practice|kitchen|homestay)';
+const BUSINESS_NOUN = '(?:bakery|cafe|café|restaurant|shop|store|boutique|salon|gym|clinic|school|academy|college|hotel|company|business|startup|start-up|agency|studio|firm|ngo|charity|farm|garage|pharmacy|hospital|library|club|team|brand|practice|kitchen|homestay|roastery)(?!\\s+(?:idea|plan|concept|app|site|website|page)\\b)';
 
 export function extractBusiness(ctx: Context): Candidate[] {
   for (const s of ctx.sentences) {
     const m = new RegExp(`\\b(?:we|i)(?:(?:'re|\\s+are|'m|\\s+am)|\\s+(?:\\w+\\s+)?(?:run|own|manage|operate|started))\\s+an?\\s+([^,.;!?\\n]+?)(?=\\s+(?:and (?:we |i )?(?:need|want|would|are|am|have)|that needs?|who needs?|looking|which|but|so)\\b|[,.;!?\\n]|\\s[-–—]|$)`, 'i').exec(s.text)
       ?? new RegExp(`\\b(?:we|i) have an?\\s+((?:\\w+\\s+){0,2}${BUSINESS_NOUN}\\b(?:\\s+in\\s+[A-Z]\\w+)?)`, 'i').exec(s.text)
-      ?? new RegExp(`\\bfor (?:my|our)\\s+((?:\\w+\\s+){0,2}${BUSINESS_NOUN}\\b(?:\\s+in\\s+[A-Z]\\w+)?)`, 'i').exec(s.text);
+      ?? new RegExp(`\\bfor (?:my|our)\\s+((?:[\\w']+\\s+){0,2}${BUSINESS_NOUN}\\b(?:\\s+in\\s+[A-Z]\\w+)?)`, 'i').exec(s.text);
     if (!m || NOT_A_BUSINESS.test(m[1]!) || m[1]!.length > 80) continue;
     const start = s.start + m.index;
     const end = start + m[0].replace(/[^\p{L}\p{N})]+$/u, '').length;

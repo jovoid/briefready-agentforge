@@ -26,9 +26,10 @@ const MONTH_NAMES = ['january', 'february', 'march', 'april', 'may', 'june', 'ju
 
 const PARTIAL_DATES: Array<{ regex: RegExp; why: string }> = [
   { regex: new RegExp(`\\b(?:by|before|in|until|for|during|around|from|(?:the\\s+)?(?:start|beginning|middle|mid|end) of|early|mid|late)[\\s-]+(?:the\\s+)?(?:(?:start|beginning|middle|mid|end) of\\s+|early\\s+|mid[\\s-]+|late\\s+)?${MONTH}\\b(?!\\s+\\d{1,2}\\b)(?:\\s+\\d{4})?`, 'gi'), why: 'A month is given, but no exact day.' },
+  { regex: /\b(?:(?:by|before|in|until|for|during)\s+)?(?:(?:the\s+)?(?:start|beginning|middle|mid|end) of\s+|early\s+|mid[\s-]+|late\s+)?Q[1-4](?:\s+(?:of\s+)?|-)\d{4}\b|\b(?:by|before|in|until|for|during|end of|start of|early|mid|late)\s+Q[1-4]\b/gi, why: 'A quarter is given, but no exact day.' },
   { regex: new RegExp(`\\b(?:by|before|on|this|next|until)\\s+(?:(?:this|next|coming)\\s+)?${WEEKDAY}\\b`, 'gi'), why: 'A weekday is given, but no calendar date.' },
   { regex: /\b(?:by|before|on)\s+(?:the\s+)?\d{1,2}(?:st|nd|rd|th)\b/gi, why: 'A day is given, but no month.' },
-  { regex: /\b(?:by|before|for|around|until)\s+(?:diwali|deepavali|christmas|new year(?:'s)?|eid|holi|easter|dussehra|navratri|pongal|onam|ramadan|valentine's(?: day)?|thanksgiving)\b/gi, why: 'An occasion is given, but no calendar date.' },
+  { regex: /\b(?:by|before|for|around|until)\s+(?:diwali|deepavali|christmas|new year(?:'s)?|eid|holi|easter|dussehra|navratri|pongal|onam|ramadan|valentine'?s?(?: day)?|thanksgiving)\b/gi, why: 'An occasion is given, but no calendar date.' },
   { regex: /\bno (?:fixed |strict |specific |particular |hard )?(?:deadline|end date)\b/gi, why: 'The client says no deadline is set. An end date still has to be agreed.' },
   { regex: /\b(?:deadline|timeline|time ?frame|turnaround|duration|time)\s*(?::|is|of)?\s*(?:about |around |max(?:imum)? )?\d{1,3}(?:\s?(?:-|to)\s?\d{1,3})?\s*(?:days?|weeks?|months?)\b/gi, why: 'A duration is given, but no start or end date.' },
 ];
@@ -56,10 +57,12 @@ function numeric(a: string, b: string, year: string): Omit<FoundDate, 'start' | 
 
 const DUE = /\b(?:by|before|until|till|deadline|due|launch\w*|go(?:es|ing)? live|live|ready|deliver\w*|finish\w*|complet\w*|done|need(?:s|ed)?|want|submit\w*|no later than|latest|target|timeline)\b/i;
 const NOT_PROJECT = /\b(?:meet(?:ing)?|call|talk|discuss|speak|catch up|chat|visit|founded|established|since|started|opened|born)\b/i;
-const CONTENT_PROMISE = /\b(?:send|share|provide|give|supply|upload|email)\b[^.;]*\b(?:photos?|pictures?|images?|text|content|copy|logo|videos?|menu|material|details)\b/i;
-const MILESTONE = /\b(?:draft|mock-?ups?|wireframes?|prototype|first version|beta|demo|sample|milestone)\b/i;
+const CONTENT_PROMISE = /\b(?:send|share|provide|give|supply|upload|email)\b[^.;]*\b(?:photos?|pictures?|images?|text|content|copy|logo|videos?|menu|material|details|bios?|clips?|footage)\b/i;
+/** "Content ready next month": the client's material, not the project. */
+const CONTENT_READY = /^\W*(?:(?:the|our|my|all)\s+)*(?:content|text|copy|photos?|images?|pictures?|material|clips?|footage)\s+(?:is\s+|are\s+)?ready\b/i;
+const MILESTONE = /\b(?:drafts?|mock-?ups?|wireframes?|prototypes?|first (?:version|batch|set|\d+|two|three|few)|beta|demo|samples?|milestones?)\b/i;
 const FINAL = /\b(?:final|launch\w*|live|deadline|complete\w*|finished)\b/i;
-const EVENT = /(?:\b(?:our|my|the)\s+)?\b(?:event|wedding|conference|exhibition|festival|anniversary|birthday|opening|inauguration)\b[^.]*\b(?:is|on)\b/i;
+const EVENT = /(?:\b(?:our|my|the|an?)\s+(?:[\w-]+\s+){0,2}?)?\b(?:event|wedding|reception|engagement|ceremony|party|dinner|gala|conference|summit|seminar|webinar|workshop|meetup|concert|expo|exhibition|festival|anniversary|birthday|opening|inauguration)\b(?:([^.]*)\b(?:is|on)\b|[\s:,-]*$)/i;
 /** Loosens a date, where "ASAP" only adds pressure to it. */
 const FLEXIBLE = /^(?:flexible|no rush|no hurry)$/i;
 const LEAD = /(?:\b(?:definitely|absolutely|strictly|the|final|latest|at the latest|no later than|deadline|due|date|is|launch(?:es|ing)?|go(?:es|ing)?[- ]live|delivery|ready|needed|need it|it|by|before|on|until|till)\b[\s:]*)+$/i;
@@ -71,14 +74,24 @@ function isOtherSchedule(s: Sentence, start: number, end: number): boolean {
   const from = cuts.filter((c) => c < at).at(-1) ?? 0;
   const to = cuts.find((c) => c >= end - s.start) ?? s.text.length;
   const local = s.text.slice(from, to);
-  if (CONTENT_PROMISE.test(local)) return true;
-  if (/\b(?:content|text|photos?|images?|pictures?|logo|menu|copy|material)\b[^.;]*\b(?:will be|be) (?:ready|sent|shared|provided)/i.test(local)) return true;
+  if (CONTENT_PROMISE.test(local) || CONTENT_READY.test(local)) return true;
+  if (/\b(?:content|text|photos?|images?|pictures?|logo|menu|copy|material|clips?|footage)\b[^.;]*\b(?:will be|be) (?:ready|sent|shared|provided|uploaded)/i.test(local)) return true;
   return NOT_PROJECT.test(local) && !/\b(?:launch|deadline|deliver|ready|finish)\w*\b/i.test(local);
+}
+
+/** For text that ends in "... (...)": that phrase, back to the last comma. */
+function bracketedLead(before: string): string {
+  const text = before.trimEnd();
+  if (!text.endsWith(')')) return '';
+  const open = text.lastIndexOf('(');
+  return open < 0 ? '' : text.slice(Math.max(text.lastIndexOf(',', open), text.lastIndexOf(';', open)) + 1);
 }
 
 export function extractDeadlines(ctx: Context): Candidate[] {
   const out: Candidate[] = [];
   const firm: FirmDate[] = [];
+  /** Which day each finding is about, so a second day is never lost. */
+  const days = new Map<Candidate, string>();
   for (const s of ctx.sentences) {
     const dates: FoundDate[] = [];
     for (const { regex, make } of DATE_PATTERNS) {
@@ -96,28 +109,32 @@ export function extractDeadlines(ctx: Context): Candidate[] {
       const local = ctx.norm.slice(clause.start, Math.max(clause.end, d.end));
       const before = ctx.norm.slice(clause.start, d.start);
       // "before we open on 14 February": "before" is part of the deadline.
-      const start = clause.start + (/\b(?:before|by the time)\s+(?:we|i|our|the|my)\b[^,;]{0,35}$/i.exec(before) ?? LEAD.exec(before) ?? { index: before.length }).index;
+      const start = clause.start + (/\b(?:before|by the time)\s+(?=[a-z])[^,;]{1,40}$/i.exec(before) ?? LEAD.exec(before) ?? { index: before.length }).index;
       const value = ctx.text.slice(start, d.end).replace(/^(?:definitely|absolutely|strictly|(?:the )?(?:final )?(?:deadline|due date|date)(?: is)?:?|need it|needed|ready|due|it)\s+/gi, '');
-      const milestone = MILESTONE.test(local) && !FINAL.test(local);
+      // "Milestone 1 (wireframes) due 10 February": the brackets split the clause.
+      const subject = bracketedLead(ctx.norm.slice(s.start, clause.start)) + local;
+      const milestone = MILESTONE.test(subject) && !FINAL.test(subject);
       const name = milestone ? 'Milestone date' : 'Deadline';
       const kind = milestone ? 'milestone' : 'date';
       const reading = read(ctx, s, d.start);
       const flexible = hitsIn(ctx, s.start, s.end, ['time']).filter((h) => FLEXIBLE.test(h.quote));
-      const hits = reading.kind === 'unclear' ? reading.hits : [...hitsIn(ctx, start - 12, d.start, ['quantity']), ...flexible];
+      const hits = reading.kind === 'unclear' ? reading.hits : [...hitsIn(ctx, Math.max(s.start, start - 12), d.start, ['quantity']), ...flexible];
       const isDue = DUE.test(local) || DUE.test(s.text.slice(0, d.start - s.start)) || s.text.length < 40 && !/\b(?:is|are|was)\b/i.test(s.text);
       const event = EVENT.exec(before);
-      const notDue = /\bnot\s+(?:before|until|by)\b/i.test(before) || event !== null && !/\b(?:by|before)\s+(?:the\s+)?$/i.test(before);
+      const notDue = /\bnot\s+(?:before|until|by)\b/i.test(before) || event !== null && !DUE.test(event[1] ?? '') && !/\b(?:by|before)\s+(?:the\s+)?$/i.test(before.slice(0, event.index)) && !/\b(?:by|before)\s+(?:the\s+)?$/i.test(before);
       const why = [reading.kind === 'unclear' ? reading.why : hits.length ? `“${hits[0]!.quote}” means this date is not firm.` : '', d.doubt, !isDue || notDue ? 'A date is mentioned, but not as the project deadline.' : ''].filter(Boolean).join(' ');
       if (why) {
         const isDeadline = isDue && !notDue;
         // Quote what the date is for: "Our wedding is on 5 March".
         const [a, b] = unionSpan(event && !isDeadline ? clause.start + event.index : start, d.end, hits, s);
         out.push(makeCandidate(ctx, { slot: 'deadline', kind: isDeadline || milestone ? kind : 'mentioned', status: 'unclear', name: isDeadline ? name : 'Date mentioned', start: a, end: b, explanation: why, hits }));
+        days.set(out.at(-1)!, `${d.key}-${d.year ?? ''}`);
       } else {
         // A deadline without a year is firm wording, but not yet an exact date.
         const yearless = kind === 'date' && Boolean(d.note);
         const candidate = makeCandidate(ctx, { slot: 'deadline', kind: yearless ? 'yearless' : kind, status: yearless ? 'unclear' : 'confirmed', name, start, end: d.end, value, explanation: d.note });
         out.push(candidate);
+        days.set(candidate, `${d.key}-${d.year ?? ''}`);
         if (kind === 'date') firm.push({ candidate, key: d.key, year: d.year, clause: local });
       }
     }
@@ -152,11 +169,27 @@ export function extractDeadlines(ctx: Context): Candidate[] {
     }
   }
   settleConflicts(firm);
+  keepEachDate(out, days);
   const deadlines = settleYearless(out);
   if (deadlines.some(isStatedDate)) {
     for (const c of deadlines) if (c.kind === 'urgency') c.explanation += ' The stated date is used instead.';
   }
   return deadlines;
+}
+
+/**
+ * Findings with one name are folded into one, so each further date gets a name
+ * of its own. The first open deadline keeps the plain name: it still casts
+ * doubt on a firm date elsewhere.
+ */
+function keepEachDate(all: Candidate[], days: Map<Candidate, string>): void {
+  const what = (c: Candidate) => days.get(c) ?? c.quote.toLowerCase().replace(/\s+/g, ' ');
+  for (const name of ['Date mentioned', 'Milestone date', 'Deadline']) {
+    const own = all.filter((c) => c.name === name && (name !== 'Deadline' || c.status === 'unclear' && c.kind !== 'yearless'));
+    if (new Set(own.map(what)).size < 2) continue;
+    const first = what(own[0]!);
+    for (const c of own) if (name !== 'Deadline' || what(c) !== first) c.name = `${name} (${c.quote})`;
+  }
 }
 
 /** One calendar date is given as the deadline, with or without its year. */
