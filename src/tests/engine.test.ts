@@ -1,8 +1,9 @@
 import { describe, expect, it } from 'vitest';
-import { analyse, briefToText, checklistToText, coverageToText, questionsToText, TO_BE_CONFIRMED, type EvidenceFinding, type Finding, type SlotId, type Status } from '../engine';
+import { analyse, briefToText, checklistToText, coverageToText, questionsToMessage, TO_BE_CONFIRMED, type EvidenceFinding, type Finding, type SlotId, type Status } from '../engine';
 import { segmentText } from '../engine/segment';
 import { detectVagueTerms } from '../engine/vagueTerms';
 import { DECISION_SLOTS } from '../data/dictionaries';
+import { IMPACT_ORDER } from '../data/impact';
 import { SAMPLES } from './samples';
 
 const find = (text: string, name: string) => analyse(text).findings.find((f) => f.name.toLowerCase() === name.toLowerCase());
@@ -219,6 +220,91 @@ describe('the same day in different years', () => {
   it('is not confused with one date written in two ways', () => expect(slot('Ready by 15/01/27. Deliver before 15 January 2027.', 'deadline')).toBe('confirmed'));
 });
 
+describe('an event date beside the deadline', () => {
+  it('asks which date is the deadline, quoting both', () => {
+    for (const join of ['. The', ', so the']) {
+      const text = `Our wedding is on 5 March 2027${join} site must be live by 1 February 2027.`;
+      const { questions, coverage: c } = analyse(text);
+      expect(slot(text, 'deadline'), text).toBe('unclear');
+      expect(quoteOf(text, 'Date mentioned')).toBe('Our wedding is on 5 March 2027');
+      expect(questions.filter((q) => q.slot === 'deadline').map((q) => q.text)).toEqual(['You mentioned “Our wedding is on 5 March 2027” and also “by 1 February 2027”. Is the second one the final delivery deadline, with the first only for reference?']);
+      expect(c).toEqual({ unclear: 1, missing: 11, gaps: 12, questions: 12, merged: 0, superseded: 0 });
+    }
+  });
+  it('never leaves an open decision without a question, whatever is combined', () => {
+    const parts = ['Our wedding is on 5 March 2027', 'the site must be live by 1 February 2027', 'ready by 1 February', 'ASAP', 'The timing is flexible', 'maybe a draft by 10 January', 'First draft by 5 January 2027', 'by Friday', 'final launch on 20 January 2027', 'deadline TBD', 'no rush', 'deliver before 2 April 2027'];
+    const sets = parts.flatMap((a, i) => parts.slice(i + 1).flatMap((b, j) => parts.slice(i + j + 2).map((c) => [a, b, c])));
+    expect(sets).toHaveLength(220);
+    for (const set of sets.flatMap((s) => [s, [...s].reverse()])) {
+      const text = `We need a website. ${set.join('. ')}.`;
+      const { slots, questions, coverage } = analyse(text);
+      for (const s of slots) if (s.status !== 'confirmed' && !questions.some((q) => q.slot === s.id)) throw new Error(`No question about ${s.id}: ${text}`);
+      if (coverage.questions + coverage.merged + coverage.superseded !== coverage.gaps) throw new Error(`Counts do not add up: ${text}`);
+    }
+  });
+});
+
+describe('questions ranked by impact', () => {
+  const TIERS = ['high', 'medium', 'standard'];
+  const bakery = analyse(SAMPLES[0]!.text).questions;
+
+  it('puts the bakery questions in the expected order', () => {
+    expect(bakery.map((q) => [q.rank, q.impactTier, q.slot])).toEqual([
+      [1, 'high', 'deadline'], [2, 'high', 'deliverables'], [3, 'high', 'features'], [4, 'high', 'budget'],
+      [5, 'medium', 'content'], [6, 'medium', 'platform'], [7, 'medium', 'acceptance'], [8, 'medium', 'responsibilities'],
+      [9, 'standard', 'design'], [10, 'standard', 'hosting'], [11, 'standard', 'revisions'], [12, 'standard', 'maintenance'],
+    ]);
+    expect(bakery.slice(0, 4).map((q) => q.text)).toEqual([expect.stringContaining('definitely before 15 January'), 'Which pages or screens are required?', expect.stringContaining('Online ordering if possible'), expect.stringContaining('Budget around 30k')]);
+  });
+  it('gives every decision one place in the ranking', () => {
+    expect(IMPACT_ORDER.map((i) => i.slot).sort()).toEqual([...DECISION_SLOTS.map((s) => s.id), 'context'].sort());
+    for (const i of IMPACT_ORDER) for (const area of i.areas) expect(i.reason.split(':')[0]).toContain(area);
+  });
+  it('describes every question and never ranks a lower tier first', () => {
+    for (const { text } of SAMPLES) {
+      const { questions } = analyse(text);
+      expect(questions.map((q) => q.rank)).toEqual(questions.map((_, i) => i + 1));
+      const tiers = questions.map((q) => TIERS.indexOf(q.impactTier));
+      expect(tiers).toEqual([...tiers].sort((a, b) => a - b));
+      for (const q of questions) {
+        expect(q.impactAreas.length).toBeGreaterThan(0);
+        expect(q.impactReason).toMatch(/^Affects /);
+      }
+    }
+  });
+  it('asks about what the client said before what they left out', () => {
+    const own = analyse('We need a website or an app for our school.').questions.filter((q) => q.slot === 'deliverables');
+    expect(own.map((q) => q.reason)).toEqual(['unclear', 'missing']);
+  });
+});
+
+describe('questions as one message', () => {
+  const bakery = analyse(SAMPLES[0]!.text).questions;
+
+  it('greets, groups, numbers and closes', () => {
+    const message = questionsToMessage(bakery);
+    expect(message.startsWith('Hi,\n\nThank you for sharing the brief. Before we start, we have a few quick questions to confirm the scope, timeline and budget.\n\nTo confirm before we start:\n1. You mentioned “definitely before 15 January”. Which year do you mean?\n2. ')).toBe(true);
+    expect(message).toContain('\n\nNeeded to plan the work:\n5. ');
+    expect(message).toContain('\n\nAlso helpful to clarify:\n9. ');
+    expect(message.endsWith('\n\nOnce these are confirmed, we will update the brief and share the plan.')).toBe(true);
+    expect(message.match(/^\d+(?=\. )/gm)!.map(Number)).toEqual(bakery.map((q) => q.rank));
+    expect(message).not.toMatch(/@|\[|\{|regards|sincerely|undefined/i);
+  });
+  it('keeps edits, and skips blank questions without leaving a gap', () => {
+    const edited = bakery.map((q, i) => ({ ...q, text: i === 0 ? '  Is it January 2027?  ' : i === 1 || q.impactTier === 'medium' ? ' \n ' : q.text }));
+    const message = questionsToMessage(edited);
+    expect(message).toContain('1. Is it January 2027?\n2. You mentioned “Online ordering');
+    expect(message).not.toContain('Needed to plan the work');
+    expect(message.match(/^\d+(?=\. )/gm)!.map(Number)).toEqual([1, 2, 3, 4, 5, 6, 7]);
+    expect(message).not.toMatch(/^\d+\.\s*$/m);
+  });
+  it('fits a single question, and gives no message when nothing is left', () => {
+    expect(questionsToMessage([{ text: 'Who hosts it?', impactTier: 'standard', impactAreas: ['cost'] }])).toBe('Hi,\n\nThank you for sharing the brief. Before we start, we have one quick question to confirm the budget.\n\nAlso helpful to clarify:\n1. Who hosts it?\n\nOnce this is confirmed, we will update the brief and share the plan.');
+    expect(questionsToMessage([])).toBe('');
+    expect(questionsToMessage(bakery.map((q) => ({ ...q, text: ' ' })))).toBe('');
+  });
+});
+
 describe('partly answered decisions', () => {
   it('are Unclear when any finding in them is Unclear or Missing', () => {
     for (const { text } of SAMPLES) {
@@ -272,7 +358,7 @@ describe('budget', () => {
   it('says when the currency is not stated', () => expect(find('Budget is 30k.', 'Budget')!.explanation).toContain('currency is not stated'));
   it('never adds a currency to the output', () => {
     const r = analyse('Need a website. Budget is 30k.');
-    expect(briefToText(r.brief) + questionsToText(r.questions)).not.toMatch(/[₹$€£]|rupee|dollar|INR|USD/i);
+    expect(briefToText(r.brief) + questionsToMessage(r.questions)).not.toMatch(/[₹$€£]|rupee|dollar|INR|USD/i);
   });
   it.each(['Our cakes cost ₹500 each and we need a website.', 'We have 30k followers and need a logo.', 'Free delivery on orders above ₹999. Need a website.'])('ignores other amounts: %s', (text) => expect(slot(text, 'budget')).toBe('missing'));
 });
@@ -403,7 +489,6 @@ describe('generated outputs', () => {
   it('asks nothing when all twelve decisions are settled', () => expect(analyse(SAMPLES[2]!.text).questions).toEqual([]));
   it('formats text for copying', () => {
     expect(checklistToText([{ text: 'Website', done: true }, { text: 'Logo', done: false }])).toBe('DELIVERABLES CHECKLIST\n\n[x] Website\n[ ] Logo');
-    expect(questionsToText([{ text: 'When?' }, { text: 'Who?' }])).toBe('QUESTIONS FOR THE CLIENT\n\n1. When?\n2. Who?');
   });
 });
 

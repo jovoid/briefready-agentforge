@@ -133,6 +133,22 @@ describe('bakery example on screen', () => {
     expect(text(html)).toContain('12 questions for 14 Unclear or Missing points');
     expect(html).not.toContain('One question for each');
   });
+  it('shows impact, reasons and a closed preview, and blocks copying an empty message', () => {
+    const panel = (state) => renderToStaticMarkup(createElement(QuestionsPanel, { questions: state.questions, coverage: state.analysis.coverage, dispatch() {} }));
+    const html = panel(bakery);
+    for (const [label, n] of [['High impact', 4], ['Medium impact', 4], ['Standard impact', 4]]) expect(html.split(label).length - 1, label).toBe(n);
+    for (const q of bakery.questions) expect(html).toContain(q.impactReason);
+    expect(html).toContain('aria-expanded="false"');
+    expect(html).toMatch(/id="message-preview"[^>]* hidden=""/);
+    const blank = panel(run(bakery.questions.map((q) => ({ type: 'editQuestion', id: q.id, text: ' ' })), bakery));
+    expect(blank).toContain('Every question is blank');
+    expect(blank).toMatch(/<button[^>]* disabled=""[^>]*>(?:(?!<\/button>).)*Copy as one message/);
+  });
+  it('keeps the order and ranking while a question is edited', () => {
+    const edited = run([{ type: 'editQuestion', id: 'q4', text: 'Edited' }], bakery);
+    expect(edited.questions.map((q) => q.id)).toEqual(bakery.questions.map((q) => q.id));
+    expect(edited.questions[3]).toEqual({ ...bakery.questions[3], text: 'Edited' });
+  });
   it('separates the three priority decisions from the other nine', () => {
     const html = renderToStaticMarkup(createElement(ReviewPanel, { analysis: bakery.analysis }));
     const [top, rest] = html.slice(html.indexOf('Priority decisions (top 3)'), html.indexOf('Findings and evidence')).split('Other project decisions');

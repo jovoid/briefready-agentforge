@@ -8,7 +8,7 @@ import type { AnalysisResult, Finding } from './types';
 
 export { briefToText, TO_BE_CONFIRMED } from './generateBrief';
 export { checklistToText } from './generateChecklist';
-export { coverageToText, questionsToText } from './generateQuestions';
+export { coverageToText, questionsToMessage } from './generateQuestions';
 export type * from './types';
 
 /** No quote, no fact: stops the analysis rather than show unproven evidence. */

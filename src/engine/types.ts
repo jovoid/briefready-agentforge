@@ -84,6 +84,9 @@ export interface ChecklistItem {
   unresolved: boolean;
 }
 
+export type ImpactTier = 'high' | 'medium' | 'standard';
+export type ImpactArea = 'scope' | 'deadline' | 'cost';
+
 export interface Question {
   id: string;
   slot: FindingSlot;
@@ -91,6 +94,11 @@ export interface Question {
   /** Why this is being asked; always an Unclear or Missing finding. */
   reason: 'unclear' | 'missing';
   findingIds: string[];
+  /** Position in the list, from 1. The first question matters most. */
+  rank: number;
+  impactTier: ImpactTier;
+  impactAreas: ImpactArea[];
+  impactReason: string;
 }
 
 /**

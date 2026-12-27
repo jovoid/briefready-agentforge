@@ -215,10 +215,10 @@ try {
     const count = await evaluate(`document.querySelectorAll('[role=tabpanel] textarea').length`);
     expect(count >= 8, `${count} questions`);
     await type(q('[role=tabpanel] textarea'), 'Edited question?');
-    await click(byText('Copy questions'));
+    await click(byText('Copy as one message'));
     await until(`${q('[role=tabpanel] [role=status]')}.textContent.includes('Copied')`, 'copy feedback');
     const copied = await clipboard();
-    expect(copied.startsWith('QUESTIONS FOR THE CLIENT\n\n1. Edited question?\n2. ') && copied.includes(`\n${count}. `), `Copied: ${copied}`);
+    expect(copied.startsWith('Hi,\n\nThank you for sharing the brief.') && copied.includes('To confirm before we start:\n1. Edited question?\n2. ') && copied.includes(`\n${count}. `) && copied.endsWith('share the plan.'), `Copied: ${copied}`);
   });
   await step('Edits survive changing tabs and editing the request', async () => {
     await type(q('#request'), 'Another request');
@@ -230,7 +230,7 @@ try {
   });
   await step('Copy failure is reported', async () => {
     await evaluate(`(() => { window.__w = navigator.clipboard.writeText; navigator.clipboard.writeText = () => Promise.reject(new Error('blocked')); document.execCommand = () => false; })()`);
-    await click(byText('Copy questions'));
+    await click(byText('Copy as one message'));
     await until(`${q('[role=tabpanel] [role=status]')}.textContent.includes('Copy failed')`, 'failure message');
     await evaluate(`(() => { navigator.clipboard.writeText = window.__w; delete document.execCommand; })()`);
   });
@@ -414,6 +414,63 @@ try {
         const over = await evaluate(`Math.max(document.documentElement.scrollWidth - document.documentElement.clientWidth, (({ scrollWidth, clientWidth }) => scrollWidth - clientWidth)(document.querySelector('#request-view [role=region]')))`);
         expect(over <= 0, `Overflows by ${over}px at ${width}px`);
       }
+    }
+    await viewport(1360, 850);
+  });
+  // Impact ranking and the one-message copy.
+  const question = (n) => `document.querySelectorAll('#output-panel ol > li')[${n - 1}].querySelector('textarea')`;
+  const preview = '#message-preview';
+  await step('Questions: impact order, badges and reasons are visible', async () => {
+    await analyseText(REQUEST);
+    await tab('Questions');
+    const rows = await evaluate(`[...document.querySelectorAll('#output-panel ol > li')].map((li) => [li.querySelector('textarea').value, li.innerText])`);
+    const tiers = rows.map(([, text]) => /(High|Medium|Standard) impact/.exec(text)?.[1]);
+    expect(tiers.join() === 'High,High,High,High,Medium,Medium,Medium,Medium,Standard,Standard,Standard,Standard', tiers.join());
+    expect(rows.every(([, text]) => /Affects (scope|deadline|cost)/.test(text) && /Unclear|Missing/.test(text)), 'A reason or status is not visible.');
+    const at = (words) => rows.findIndex(([value]) => value.includes(words));
+    expect([at('15 January'), at('Which pages'), at('Online ordering'), at('Budget around 30k')].join() === '0,1,2,3' && at('modern') > 3, 'The most important questions are not first.');
+    expect(await evaluate(`document.querySelector('#output-panel').innerText.includes('Ordered by impact on scope, deadline and cost.') && document.querySelector('#output-panel').innerText.includes('12 questions for 14 Unclear or Missing points')`), 'The order or coverage line is missing.');
+  });
+  await step('Questions: the message keeps edits, skips blanks and renumbers', async () => {
+    await type(question(3), 'Must online ordering be ready at launch?');
+    expect(await evaluate(`document.activeElement === ${question(3)}`), 'Editing lost focus or changed the order.');
+    await type(question(2), '   ');
+    await click(byText('Copy as one message'));
+    await until(`${q('[role=tabpanel] [role=status]')}.textContent.includes('Copied')`, 'copy feedback');
+    const copied = await clipboard();
+    expect(copied.includes('\n2. Must online ordering be ready at launch?\n3. You mentioned “Budget around 30k”'), `Copied: ${copied}`);
+    expect(copied.match(/^\d+(?=\. \S)/gm).join() === '1,2,3,4,5,6,7,8,9,10,11' && !/^\d+\.\s*$/m.test(copied), `Copied: ${copied}`);
+    expect(['To confirm before we start:', 'Needed to plan the work:', 'Also helpful to clarify:'].every((h) => copied.includes(`\n\n${h}\n`)), 'A group heading is missing.');
+  });
+  await step('Questions: the preview opens and closes by mouse and keyboard, and matches the copy', async () => {
+    const shown = `${q(preview)}.offsetHeight > 0`;
+    expect(!(await evaluate(shown)), 'The preview starts open.');
+    await click(byText('Preview message'));
+    await until(shown, 'the preview');
+    expect((await evaluate(`${q(preview)}.textContent`)) === (await clipboard()), 'The preview differs from the copied message.');
+    await type(question(1), 'Is it <b>January</b> 2027?');
+    await until(`${q(preview)}.textContent.includes('1. Is it <b>January</b> 2027?') && !${q(preview)}.querySelector('b')`, 'the edit as plain text in the preview');
+    await evaluate(`${byText('Preview message')}.focus()`);
+    await key('Enter', 13);
+    await until(`!(${shown}) && ${byText('Preview message')}.getAttribute('aria-expanded') === 'false'`, 'the closed preview');
+    await key(' ', 32);
+    await until(shown, 'the preview again');
+    for (let n = 1; n <= 12; n++) await type(question(n), ' ');
+    await until(`${byText('Copy as one message')}.disabled && document.querySelector('#output-panel').textContent.includes('Every question is blank')`, 'the blank message notice');
+  });
+  await step('Questions: nothing overflows at any width with the preview open', async () => {
+    await click(byText('Analyse'));
+    await click(byText('Replace my edits'));
+    await tab('Questions');
+    await click(byText('Preview message'));
+    for (const [width, height] of [[1360, 850], [1024, 768], [768, 1024], [375, 812], [320, 640]]) {
+      await viewport(width, height);
+      const over = await evaluate(`(() => {
+        const panel = document.querySelector('#output-panel');
+        const edge = panel.getBoundingClientRect().right;
+        return [document.documentElement.scrollWidth > document.documentElement.clientWidth && 'page', ...[...panel.querySelectorAll('li *, button, #message-preview p')].filter((e) => e.getBoundingClientRect().right > edge + 0.5).map((e) => e.textContent.slice(0, 30) || e.tagName)].filter(Boolean);
+      })()`);
+      expect(!over.length, `Overflows at ${width}px: ${over}`);
     }
     await viewport(1360, 850);
   });

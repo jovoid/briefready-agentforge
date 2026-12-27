@@ -59,6 +59,7 @@ const NOT_PROJECT = /\b(?:meet(?:ing)?|call|talk|discuss|speak|catch up|chat|vis
 const CONTENT_PROMISE = /\b(?:send|share|provide|give|supply|upload|email)\b[^.;]*\b(?:photos?|pictures?|images?|text|content|copy|logo|videos?|menu|material|details)\b/i;
 const MILESTONE = /\b(?:draft|mock-?ups?|wireframes?|prototype|first version|beta|demo|sample|milestone)\b/i;
 const FINAL = /\b(?:final|launch\w*|live|deadline|complete\w*|finished)\b/i;
+const EVENT = /(?:\b(?:our|my|the)\s+)?\b(?:event|wedding|conference|exhibition|festival|anniversary|birthday|opening|inauguration)\b[^.]*\b(?:is|on)\b/i;
 /** Loosens a date, where "ASAP" only adds pressure to it. */
 const FLEXIBLE = /^(?:flexible|no rush|no hurry)$/i;
 const LEAD = /(?:\b(?:definitely|absolutely|strictly|the|final|latest|at the latest|no later than|deadline|due|date|is|launch(?:es|ing)?|go(?:es|ing)?[- ]live|delivery|ready|needed|need it|it|by|before|on|until|till)\b[\s:]*)+$/i;
@@ -104,11 +105,13 @@ export function extractDeadlines(ctx: Context): Candidate[] {
       const flexible = hitsIn(ctx, s.start, s.end, ['time']).filter((h) => FLEXIBLE.test(h.quote));
       const hits = reading.kind === 'unclear' ? reading.hits : [...hitsIn(ctx, start - 12, d.start, ['quantity']), ...flexible];
       const isDue = DUE.test(local) || DUE.test(s.text.slice(0, d.start - s.start)) || s.text.length < 40 && !/\b(?:is|are|was)\b/i.test(s.text);
-      const notDue = /\bnot\s+(?:before|until|by)\b/i.test(before) || /\b(?:event|wedding|conference|exhibition|festival|anniversary|birthday|opening|inauguration)\b[^.]*\b(?:is|on)\b/i.test(before) && !/\b(?:by|before)\s+(?:the\s+)?$/i.test(before);
+      const event = EVENT.exec(before);
+      const notDue = /\bnot\s+(?:before|until|by)\b/i.test(before) || event !== null && !/\b(?:by|before)\s+(?:the\s+)?$/i.test(before);
       const why = [reading.kind === 'unclear' ? reading.why : hits.length ? `“${hits[0]!.quote}” means this date is not firm.` : '', d.doubt, !isDue || notDue ? 'A date is mentioned, but not as the project deadline.' : ''].filter(Boolean).join(' ');
       if (why) {
-        const [a, b] = unionSpan(start, d.end, hits, s);
         const isDeadline = isDue && !notDue;
+        // Quote what the date is for: "Our wedding is on 5 March".
+        const [a, b] = unionSpan(event && !isDeadline ? clause.start + event.index : start, d.end, hits, s);
         out.push(makeCandidate(ctx, { slot: 'deadline', kind: isDeadline || milestone ? kind : 'mentioned', status: 'unclear', name: isDeadline ? name : 'Date mentioned', start: a, end: b, explanation: why, hits }));
       } else {
         // A deadline without a year is firm wording, but not yet an exact date.
