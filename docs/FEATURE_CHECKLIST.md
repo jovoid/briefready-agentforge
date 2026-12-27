@@ -1,6 +1,6 @@
 # Feature completion checklist
 
-Checked on 27 December 2026 against the production build, served locally.
+Checked on 27 December 2026 against the production build, served locally, and the live website.
 "Test" means the Vitest suite. "Browser" means `npm run e2e`.
 
 ## Round 3 improvements
