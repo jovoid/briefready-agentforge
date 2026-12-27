@@ -1,4 +1,10 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import { createElement } from 'react';
+import { renderToStaticMarkup } from 'react-dom/server';
+import ChecklistEditor from '../components/ChecklistEditor.jsx';
+import QuestionsPanel from '../components/QuestionsPanel.jsx';
+import ReviewPanel from '../components/ReviewPanel.jsx';
+import { EXAMPLE_REQUEST } from '../data/example.js';
 import { initialState, reducer } from '../state/appState.js';
 import { copyText } from '../state/copyText.js';
 
@@ -42,6 +48,41 @@ describe('application state', () => {
     expect(s.brief.find((b) => b.id === 'title').value).toBe('Logo');
     expect(s.checklist.map((c) => c.text)).not.toContain('Contact form');
     expect(s.edited).toBe(false);
+  });
+});
+
+describe('bakery example on screen', () => {
+  const bakery = run([{ type: 'request', text: EXAMPLE_REQUEST }, { type: 'analyse' }]);
+  const text = (html) => html.replace(/<[^>]*>/g, ' ').replace(/\s+/g, ' ');
+  const checklist = (state) => renderToStaticMarkup(createElement(ChecklistEditor, { checklist: state.checklist, dispatch() {} }));
+
+  it('counts and ticks only confirmed checklist items', () => {
+    const html = checklist(run([{ type: 'toggleItem', id: 'c1', done: true }], bakery));
+    expect(text(html)).toContain('1 of 3 confirmed items complete');
+    const [agreed, pending] = html.split('Pending client confirmation');
+    expect(agreed.match(/type="checkbox"/g)).toHaveLength(3);
+    expect(agreed).not.toContain('To be confirmed');
+    expect(pending).not.toContain('checkbox');
+    expect(pending.match(/<textarea/g)).toHaveLength(2);
+    expect(pending.match(/aria-label="Remove: /g)).toHaveLength(2);
+  });
+  it('counts added items and hides the pending section once it is empty', () => {
+    const pending = bakery.checklist.filter((i) => i.unresolved).map((i) => ({ type: 'removeItem', id: i.id }));
+    const html = checklist(run([{ type: 'addItem', text: 'Extra' }, ...pending], bakery));
+    expect(text(html)).toContain('0 of 4 confirmed items complete');
+    expect(html).not.toContain('Pending client confirmation');
+  });
+  it('shows the question coverage from the engine', () => {
+    const html = renderToStaticMarkup(createElement(QuestionsPanel, { questions: bakery.questions, coverage: bakery.analysis.coverage, dispatch() {} }));
+    expect(text(html)).toContain('12 questions for 14 Unclear or Missing points');
+    expect(html).not.toContain('One question for each');
+  });
+  it('separates the three priority decisions from the other nine', () => {
+    const html = renderToStaticMarkup(createElement(ReviewPanel, { analysis: bakery.analysis }));
+    const [top, rest] = html.slice(html.indexOf('Priority decisions (top 3)'), html.indexOf('Findings and evidence')).split('Other project decisions');
+    expect(top.match(/<li/g)).toHaveLength(3);
+    for (const label of ['Deadline', 'Deliverables, pages and screens', 'Core features']) expect(top).toContain(label);
+    expect(rest.match(/<li/g)).toHaveLength(9);
   });
 });
 

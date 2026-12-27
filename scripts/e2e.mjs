@@ -195,7 +195,7 @@ try {
     await click(byText('Copy checklist'));
     await until(`${q('[role=tabpanel] [role=status]')}.textContent.includes('Copied')`, 'copy feedback');
     const copied = await clipboard();
-    expect(copied === 'DELIVERABLES CHECKLIST\n\n[x] Website\n[ ] Edited item\n[ ] Contact form\n[ ] Other features: To be confirmed\n[ ] Added item', `Copied: ${copied}`);
+    expect(copied === 'DELIVERABLES CHECKLIST\n\n[x] Website\n[ ] Edited item\n[ ] Added item\n\nPENDING CLIENT CONFIRMATION\n\n- Pages or screens: To be confirmed\n- Other features: To be confirmed', `Copied: ${copied}`);
   });
   await step('Questions can be edited and copied', async () => {
     await tab('Questions');

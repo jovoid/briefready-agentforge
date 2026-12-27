@@ -93,6 +93,21 @@ export interface Question {
   findingIds: string[];
 }
 
+/**
+ * How the questions account for every Unclear and Missing finding:
+ * gaps = unclear + missing = questions + merged + superseded.
+ */
+export interface QuestionCoverage {
+  unclear: number;
+  missing: number;
+  gaps: number;
+  questions: number;
+  /** Findings that share a question with an earlier finding. */
+  merged: number;
+  /** Findings that need no question, because a stated date replaces them. */
+  superseded: number;
+}
+
 export interface AnalysisResult {
   text: string;
   findings: Finding[];
@@ -100,4 +115,5 @@ export interface AnalysisResult {
   brief: BriefSection[];
   checklist: ChecklistItem[];
   questions: Question[];
+  coverage: QuestionCoverage;
 }

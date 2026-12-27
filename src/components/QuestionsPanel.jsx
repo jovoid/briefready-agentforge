@@ -1,14 +1,14 @@
-import { questionsToText } from '../engine/index.ts';
+import { coverageToText, questionsToText } from '../engine/index.ts';
 import AutoTextarea from './AutoTextarea.jsx';
 import CopyButton from './CopyButton.jsx';
 import StatusBadge from './StatusBadge.jsx';
 
-export default function QuestionsPanel({ questions, dispatch }) {
-  if (!questions.length) return <p className="text-soft">No questions to ask. All twelve decisions are settled in this request.</p>;
+export default function QuestionsPanel({ questions, coverage, dispatch }) {
+  if (!questions.length) return <p className="text-soft">{coverageToText(coverage)}</p>;
   return (
     <div className="space-y-4">
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <p className="max-w-prose text-sm text-soft">One question for each Unclear or Missing point, in decision order. Edit them before you send.</p>
+        <p className="max-w-prose text-sm text-soft">{coverageToText(coverage)} Edit them before you send.</p>
         <CopyButton label="Copy questions" getText={() => questionsToText(questions)} />
       </div>
       <ol className="space-y-3">

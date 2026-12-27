@@ -40,4 +40,6 @@ export const UNCLEAR_QUESTIONS: Record<Exclude<FindingSlot, 'features'>, string>
 };
 
 export const PAGES_UNCLEAR = 'You mentioned {quotes}. How many pages or screens are needed, and which ones?';
+export const DEADLINE_YEAR = 'You mentioned {quotes}. Which year do you mean?';
+export const OTHER_DATE = 'You mentioned {quotes}. What is due on that date?';
 export const FEATURE_UNCLEAR = 'You mentioned {quotes}. Is this required for the first version, and what should it do?';

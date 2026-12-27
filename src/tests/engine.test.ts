@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { analyse, briefToText, checklistToText, questionsToText, TO_BE_CONFIRMED, type EvidenceFinding, type Finding, type SlotId, type Status } from '../engine';
+import { analyse, briefToText, checklistToText, coverageToText, questionsToText, TO_BE_CONFIRMED, type EvidenceFinding, type Finding, type SlotId, type Status } from '../engine';
 import { segmentText } from '../engine/segment';
 import { detectVagueTerms } from '../engine/vagueTerms';
 import { DECISION_SLOTS } from '../data/dictionaries';
@@ -115,7 +115,8 @@ describe('deadlines', () => {
   it('never invents a year', () => {
     const text = 'Finish before 15 January.';
     expect(find(text, 'Deadline')!.explanation).toContain('year is not stated');
-    expect(section(text, 'deadline').value).toBe('Before 15 January (year not stated in the request)');
+    expect(slot(text, 'deadline')).toBe('unclear');
+    expect(section(text, 'deadline').value).toBe(TO_BE_CONFIRMED);
     expect(briefToText(analyse(text).brief)).not.toMatch(/20\d\d/);
   });
   it.each(['Need a website ASAP.', 'Need it next week.', 'Finish by the end of the month.', 'Ready by Friday.', 'Launch in March.', 'Done in 3 weeks.', 'Maybe by 15 January 2027.', 'Around 15 January 2027.', 'By 15 or 20 January 2027.', 'By 31 February 2027.', 'Deadline: 03/04/2027', 'Deadline: TBD', 'Ready before Diwali.', 'The deadline is 5 May 2027 but it is flexible.'])('keeps an uncertain deadline Unclear: %s', (text) => {
@@ -134,6 +135,89 @@ describe('deadlines', () => {
   it('does not ask again about ASAP when a date is given', () => {
     const qs = analyse('Need a logo ASAP, before 15 January 2027.').questions;
     expect(qs.some((q) => q.slot === 'deadline')).toBe(false);
+  });
+});
+
+describe('deadlines without a year', () => {
+  const asked = (text: string) => analyse(text).questions.filter((q) => q.slot === 'deadline').map((q) => q.text);
+
+  it('keeps the exact words and asks which year is meant', () => {
+    const text = 'Need a logo, definitely before 15 January.';
+    expect(find(text, 'Deadline')).toMatchObject({ status: 'unclear', quote: 'definitely before 15 January', explanation: 'The year is not stated.' });
+    expect(asked(text)).toEqual(['You mentioned “definitely before 15 January”. Which year do you mean?']);
+    expect(JSON.stringify(analyse(text))).not.toMatch(/20\d\d/);
+  });
+  it('confirms the same date once the year is given', () => {
+    const text = 'Need a logo, definitely before 15 January 2027.';
+    expect(slot(text, 'deadline')).toBe('confirmed');
+    expect(asked(text)).toEqual([]);
+  });
+  it('accepts a year stated elsewhere for the same date', () => {
+    for (const text of ['Launch by 15 January 2027. Remember, the deadline is 15 January.', 'The deadline is 15 January. Launch by 15 January 2027.']) {
+      expect(slot(text, 'deadline'), text).toBe('confirmed');
+      expect(asked(text), text).toEqual([]);
+    }
+  });
+  it('still reports two different dates as a conflict', () => {
+    const text = 'Ready by 10 April. Deliver before 2 April.';
+    expect(analyse(text).findings.filter((f) => f.slot === 'deadline').map((f) => [f.status, f.name])).toEqual([['unclear', 'Deadline (by 10 April)'], ['unclear', 'Deadline (before 2 April)']]);
+    expect(asked(text)).toEqual(['You mentioned “Ready by 10 April” and “before 2 April”. What is the exact deadline, including day, month and year?']);
+  });
+  it('asks about every other vague deadline given beside it', () => {
+    for (const [text, other] of [['Ready by Friday. Deliver before 15 January.', 'by Friday'], ['Deliver before 15 January. Maybe ready by 20 January.', '20 January']] as const) {
+      const questions = asked(text);
+      expect(questions, text).toHaveLength(2);
+      expect(questions.some((q) => q.includes('before 15 January') && q.includes('Which year')), text).toBe(true);
+      expect(questions.some((q) => q.includes(other) && q.includes('exact deadline')), text).toBe(true);
+    }
+  });
+});
+
+describe('partly answered decisions', () => {
+  it('are Unclear when any finding in them is Unclear or Missing', () => {
+    for (const { text } of SAMPLES) {
+      const { findings, slots } = analyse(text);
+      for (const s of slots) {
+        const own = findings.filter((f) => f.slot === s.id && f.kind !== 'milestone');
+        expect(s.status === 'confirmed', `${s.id}: ${text}`).toBe(own.length > 0 && own.every((f) => f.status === 'confirmed'));
+      }
+    }
+  });
+  it('covers features and says what is open', () => {
+    const { slots } = analyse('Need a website with a contact form. Online ordering if possible.');
+    expect(slots.find((s) => s.id === 'features')).toMatchObject({ status: 'unclear', note: 'Partly answered. Still unclear: online ordering.' });
+  });
+  it('covers a deadline given with ASAP', () => expect(slot('Need a logo ASAP, before 15 January 2027.', 'deadline')).toBe('unclear'));
+  it('are not reopened by a refusal', () => {
+    const text = 'Need a website with a contact form. No blog.';
+    expect(slot(text, 'features')).toBe('confirmed');
+    expect(statusOf(text, 'Not wanted: Blog')).toBe('confirmed');
+  });
+});
+
+describe('question coverage', () => {
+  it('reconciles the bakery findings and questions exactly', () => {
+    const { findings, questions, coverage } = analyse(SAMPLES[0]!.text);
+    expect(findings.filter((f) => f.status === 'confirmed')).toHaveLength(4);
+    expect(coverage).toEqual({ unclear: 7, missing: 7, gaps: 14, questions: 12, merged: 1, superseded: 1 });
+    expect(questions[0]!.text).toBe('You mentioned “definitely before 15 January”. Which year do you mean?');
+    expect(coverageToText(coverage)).toBe('12 questions for 14 Unclear or Missing points: 1 shares a question with a related point, and 1 needs no question because a date is stated.');
+  });
+  it('accounts for every gap in every sample', () => {
+    for (const { text } of [...SAMPLES, { text: 'Our wedding is on 5 March 2027. Maybe a draft by 1 January 2027. The site must be live by 1 February 2027.' }]) {
+      const { findings, questions, coverage: c } = analyse(text);
+      expect(c.questions).toBe(questions.length);
+      expect(c.gaps).toBe(findings.filter((f) => f.status !== 'confirmed').length);
+      expect(c.questions + c.merged + c.superseded, text).toBe(c.gaps);
+      const ids = questions.flatMap((q) => q.findingIds);
+      expect(new Set(ids).size).toBe(ids.length);
+    }
+  });
+  it('words the summary for simple cases', () => {
+    const none = { unclear: 0, missing: 0, gaps: 0, questions: 0, merged: 0, superseded: 0 };
+    expect(coverageToText(none)).toContain('All twelve decisions are settled');
+    expect(coverageToText({ ...none, missing: 1, gaps: 1, questions: 1 })).toBe('1 question for 1 Unclear or Missing point.');
+    expect(coverageToText({ ...none, unclear: 1, gaps: 1, superseded: 1 })).toBe('0 questions for 1 Unclear or Missing point: 1 needs no question because a date is stated.');
   });
 });
 
@@ -264,6 +348,12 @@ describe('generated outputs', () => {
     for (const id of ['design', 'content', 'budget', 'platform', 'hosting', 'revisions', 'acceptance', 'maintenance', 'responsibilities']) expect(value(id)).toBe(TO_BE_CONFIRMED);
     expect(briefToText(brief)).not.toMatch(/modern|simple|clean|30k|ordering|ASAP|photos/i);
     expect(checklist.map((c) => c.text)).toEqual(['Website', 'Pages or screens: To be confirmed', 'Menu display', 'Contact form', 'Other features: To be confirmed']);
+  });
+  it('marks only the bakery placeholders as unresolved and copies them apart', () => {
+    const { checklist } = analyse(SAMPLES[0]!.text);
+    expect(checklist.filter((c) => c.unresolved).map((c) => c.text)).toEqual(['Pages or screens: To be confirmed', 'Other features: To be confirmed']);
+    expect(checklistToText(checklist)).toBe('DELIVERABLES CHECKLIST\n\n[ ] Website\n[ ] Menu display\n[ ] Contact form\n\nPENDING CLIENT CONFIRMATION\n\n- Pages or screens: To be confirmed\n- Other features: To be confirmed');
+    expect(checklistToText(analyse('Hello there').checklist)).toContain('No confirmed items yet.\n\nPENDING CLIENT CONFIRMATION');
   });
   it('asks nothing when all twelve decisions are settled', () => expect(analyse(SAMPLES[2]!.text).questions).toEqual([]));
   it('formats text for copying', () => {

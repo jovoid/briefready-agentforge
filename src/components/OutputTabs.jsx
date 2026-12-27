@@ -11,7 +11,7 @@ const EMPTY = {
   review: 'Each point in the request appears here as Confirmed, Unclear or Missing, with the client’s exact words as evidence.',
   brief: 'A draft brief appears here, written only from what the client confirmed. You can edit every field.',
   checklist: 'Confirmed deliverables and features appear here as a list you can tick, edit and extend.',
-  questions: 'Questions to send back to the client appear here, one for each gap in the request.',
+  questions: 'Questions to send back to the client appear here, covering the gaps in the request.',
 };
 
 export default function OutputTabs({ state, dispatch, tab, setTab, panelRef }) {
@@ -47,7 +47,7 @@ export default function OutputTabs({ state, dispatch, tab, setTab, panelRef }) {
         ) : tab === 'review' ? <ReviewPanel analysis={analysis} />
           : tab === 'brief' ? <BriefEditor brief={state.brief} dispatch={dispatch} />
           : tab === 'checklist' ? <ChecklistEditor checklist={state.checklist} dispatch={dispatch} />
-          : <QuestionsPanel questions={state.questions} dispatch={dispatch} />}
+          : <QuestionsPanel questions={state.questions} coverage={analysis.coverage} dispatch={dispatch} />}
       </div>
     </section>
   );

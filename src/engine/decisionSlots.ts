@@ -43,10 +43,12 @@ export function summariseSlots(findings: Finding[]): SlotSummary[] {
     const base = { id, label, tier };
     const names = (list: Finding[]) => list.map((f) => f.name.toLowerCase()).join(', ');
     if (!confirmed.length && !unclear.length) return { ...base, status: 'missing', note: missing[0]?.explanation ?? 'Not mentioned.' };
-    if (!confirmed.length) return { ...base, status: 'unclear', note: unclear[0]!.explanation };
-    // Partly answered is not settled.
-    if (missing.length) return { ...base, status: 'unclear', note: `Partly answered. Not mentioned: ${names(missing)}.` };
-    if (id !== 'features' && id !== 'deadline' && unclear.length) return { ...base, status: 'unclear', note: `Partly answered. Still unclear: ${names(unclear)}.` };
-    return { ...base, status: 'confirmed', note: unclear.length ? `Settled in part; ${unclear.length} related ${unclear.length === 1 ? 'point is' : 'points are'} unclear.` : confirmed[0]!.explanation };
+    if (!confirmed.length) return { ...base, status: 'unclear', note: (unclear.find((f) => f.kind !== 'urgency') ?? unclear[0]!).explanation };
+    // Partly answered is not settled, for every decision alike.
+    if (missing.length || unclear.length) {
+      const open = [missing.length ? `Not mentioned: ${names(missing)}.` : '', unclear.length ? `Still unclear: ${names(unclear)}.` : ''];
+      return { ...base, status: 'unclear', note: ['Partly answered.', ...open].filter(Boolean).join(' ') };
+    }
+    return { ...base, status: 'confirmed', note: confirmed[0]!.explanation };
   });
 }

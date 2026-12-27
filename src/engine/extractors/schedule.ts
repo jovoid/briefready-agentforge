@@ -1,6 +1,6 @@
 import { clauseAt, hitsIn, makeCandidate, read, unionSpan, type Context } from '../classify';
 import type { Sentence } from '../segment';
-import type { Candidate } from '../types';
+import type { Candidate, Finding } from '../types';
 
 const MONTHS = ['jan(?:uary)?', 'feb(?:ruary)?', 'mar(?:ch)?', 'apr(?:il)?', 'may', 'june?', 'july?', 'aug(?:ust)?', 'sept?(?:ember)?', 'oct(?:ober)?', 'nov(?:ember)?', 'dec(?:ember)?'];
 const MONTH = `(?:${MONTHS.join('|')})`;
@@ -103,9 +103,12 @@ export function extractDeadlines(ctx: Context): Candidate[] {
       const why = [reading.kind === 'unclear' ? reading.why : hits.length ? `“${hits[0]!.quote}” means this date is not firm.` : '', d.doubt, !isDue || notDue ? 'A date is mentioned, but not as the project deadline.' : ''].filter(Boolean).join(' ');
       if (why) {
         const [a, b] = unionSpan(start, d.end, hits, s);
-        out.push(makeCandidate(ctx, { slot: 'deadline', kind, status: 'unclear', name: isDue && !notDue ? name : 'Date mentioned', start: a, end: b, explanation: why, hits }));
+        const isDeadline = isDue && !notDue;
+        out.push(makeCandidate(ctx, { slot: 'deadline', kind: isDeadline || milestone ? kind : 'mentioned', status: 'unclear', name: isDeadline ? name : 'Date mentioned', start: a, end: b, explanation: why, hits }));
       } else {
-        const candidate = makeCandidate(ctx, { slot: 'deadline', kind, status: 'confirmed', name, start, end: d.end, value, explanation: d.note });
+        // A deadline without a year is firm wording, but not yet an exact date.
+        const yearless = kind === 'date' && Boolean(d.note);
+        const candidate = makeCandidate(ctx, { slot: 'deadline', kind: yearless ? 'yearless' : kind, status: yearless ? 'unclear' : 'confirmed', name, start, end: d.end, value, explanation: d.note });
         out.push(candidate);
         if (kind === 'date') firm.push({ candidate, key: d.key, clause: local });
       }
@@ -140,10 +143,28 @@ export function extractDeadlines(ctx: Context): Candidate[] {
     }
   }
   settleConflicts(firm);
-  if (out.some((c) => c.status === 'confirmed' && c.kind === 'date')) {
-    for (const c of out) if (c.kind === 'urgency') c.explanation += ' The stated date is used instead.';
+  const deadlines = settleYearless(out);
+  if (deadlines.some(isStatedDate)) {
+    for (const c of deadlines) if (c.kind === 'urgency') c.explanation += ' The stated date is used instead.';
   }
-  return out;
+  return deadlines;
+}
+
+/** One calendar date is given as the deadline, with or without its year. */
+export const isStatedDate = (f: Pick<Finding, 'kind' | 'status'>) => f.kind === 'yearless' || (f.kind === 'date' && f.status === 'confirmed');
+
+/**
+ * "By 15 January 2027 ... 15 January is final": the client gave the year once,
+ * so the bare repeat is not in doubt. Next to a different vague deadline, a
+ * yearless date keeps its own finding instead of being folded into the other.
+ */
+function settleYearless(all: Candidate[]): Candidate[] {
+  if (!all.some((c) => c.kind === 'yearless')) return all;
+  if (all.some((c) => c.kind === 'date' && c.status === 'confirmed')) return all.filter((c) => c.kind !== 'yearless');
+  if (all.some((c) => c.name === 'Deadline' && c.kind !== 'yearless')) {
+    for (const c of all) if (c.kind === 'yearless') c.name = `Deadline (${c.value})`;
+  }
+  return all;
 }
 
 /** Two different firm deadlines cannot both be right unless one is final. */
