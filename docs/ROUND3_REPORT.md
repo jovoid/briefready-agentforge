@@ -49,9 +49,9 @@ It runs entirely in the browser, with no login, server or AI service.
 | False "Confirmed" facts corrected | "I have a domain but no hosting" was read as "No hosting needed" |
 | Approvals, refusals and more features recognised | For example "Principal gives the approval" and "I don't want a blog or a shop" |
 | Changes to an existing site recognised | They were listed as a whole new website |
-| Warning for text that is not English or not a request | Before, it showed twelve Missing results with no explanation |
+| Warning for text in another script, Hindi typed with English letters, or text that is not a request | Before, it showed twelve Missing results with no explanation |
 | Deadlines without a year are Unclear, and the year is asked | "Before 15 January" was Confirmed although the year was never stated |
-| A date the client takes back is no longer Confirmed | "Live by 10 March. Actually make that 2 March" kept the first date |
+| Most dates the client takes back are no longer Confirmed | "Live by 10 March. Actually make that 2 March" kept the first date |
 | Every date and amount is kept, and conflicts are shown | With two dates or two budgets, only one was listed |
 | A decision with any open point is Unclear | Features showed Confirmed beside "maybe a blog" |
 | The three priority decisions stand apart, and so do pending checklist items | Shows what to settle first, and what is not agreed yet |
