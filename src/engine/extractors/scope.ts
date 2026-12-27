@@ -81,11 +81,18 @@ export function extractDeliverables(ctx: Context): Candidate[] {
       const before = ctx.norm.slice(s.start, m.start);
       if (m.term.skipIfOwned && (OWNED.test(before) || SENDING.test(clauseAt(s, m.start).text.slice(0, m.start - clauseAt(s, m.start).start)))) return false;
       // "our website is slow" describes a site that exists.
-      if (/\b(?:our|my|the) (?:current |existing |old |present )?$/i.test(before) && /^\s+(?:is|looks|was|has)\b/i.test(ctx.norm.slice(m.end, s.end)) && !hasCue(s.text)) return false;
+      if (/\b(?:our|my|the) (?:current |existing |old |present )?$/i.test(before) && /^\s+(?:is|isn't|looks|was|has|keeps|gets|feels|crashes|doesn't)\b/i.test(ctx.norm.slice(m.end, s.end)) && !hasCue(s.text)) return false;
       // Reference sites and apps are examples, not deliverables.
-      return !/\b(?:like (?:the )?|similar to (?:the )?|competitor'?s? |inspired by (?:the )?)(?:\w+ )?$/i.test(before);
+      return !/(?<!would )(?<!'d )\b(?:like (?:the )?|similar to (?:the )?|competitor'?s? |inspired by (?:the )?)(?:\w+ )?$/i.test(before);
     });
-    out.push(...classifyMatches(ctx, s, matches, 'deliverables', 'deliverable'));
+    // "a page added to our existing site": the site is there, the change is not.
+    const kept = matches.filter((m) => {
+      const change = m.term.paged && /\b(?:add(?:ed|ing)?|integrat(?:e|ed|ing)|connect(?:ed|ing)?|embed(?:ded|ding)?|needs?|wants?|put)\b[^.;!?]*\b(?:to|on|in|into|with|for) (?:our|my|the) (?:existing|current|present) (?:\w+ )?$/i.exec(ctx.norm.slice(s.start, m.start));
+      if (!change) return true;
+      if (read(ctx, s, m.start).kind === 'confirmed') out.push(makeCandidate(ctx, { slot: 'deliverables', kind: 'deliverable', status: 'confirmed', name: 'Change to the existing website', start: s.start + change.index, end: m.end }));
+      return false;
+    });
+    out.push(...classifyMatches(ctx, s, kept, 'deliverables', 'deliverable'));
   }
   // "an online store ... the website": one deliverable, not two.
   const names = new Set(out.filter((c) => c.kind === 'deliverable').map((c) => c.name));
@@ -154,7 +161,7 @@ export function extractPages(ctx: Context): Candidate[] {
 
 const ACTOR = "(?:users?|customers?|clients?|visitors?|people|students?|teachers?|admins?|members?|staff|patients?|doctors?|guests?|employees?|managers?|parents?|buyers?|sellers?|drivers?|tenants?|volunteers?|donors?|it|app|(?:web)?site|system|they|everyone|anyone)";
 const VERB = `(?:${ACTION_VERBS.join('|')})`;
-const CAPABILITY = new RegExp(`(?:\\b${ACTOR}\\s+(?:should|must|can|could|will|needs? to|has to|have to)\\s+(?:also\\s+)?(?:be able to\\s+)?|\\b(?:able to\\s+|(?:lets?|allows?|enables?|helps?)\\s+(?:\\w+\\s+){1,2}?(?:to\\s+)?)|\\b(?:a way|something|a tool|a system|an app|a website|a site|software)\\s+(?:to|that|which)\\s+(?:can\\s+)?)(${VERB}s?)\\b`, 'i');
+const CAPABILITY = new RegExp(`(?:\\b${ACTOR}\\s+(?:should|must|can|could|will|needs? to|has to|have to)\\s+(?:also\\s+)?(?:be able to\\s+)?|\\b(?:able to\\s+|(?:lets?|allows?|enables?|helps?)\\s+(?:\\w+\\s+){1,2}?(?:to\\s+)?)|\\b(?:a way|something|software|an? (?:\\w+ ){0,2}(?:tool|system|app|website|site|dashboard|portal|bot|platform))\\s+(?:to|that|which)\\s+(?:can\\s+)?)(${VERB}s?)\\b`, 'i');
 const BARE_VERB = new RegExp(`^(?:also\\s+|then\\s+)?(${VERB})\\b`, 'i');
 const LOOSE = /\b(?:stuff|things?|something|everything|anything|etc|better|easily|well|whatever|and so on)\b/i;
 
@@ -167,8 +174,8 @@ function extractCapabilities(ctx: Context, known: Match[], sentence: Sentence): 
     const bare: RegExpExecArray | null = carrying && (clause.joiner === 'and' || clause.joiner === 'or' || clause.joiner === 'comma') ? BARE_VERB.exec(clause.text) : null;
     carrying = Boolean(m) || Boolean(bare);
     if (!m && !bare) continue;
-    if (known.some((k) => k.start < clause.end && clause.start < k.end)) continue;
     const verbAt = m ? m.index + m[0].length - m[1]!.length : bare![0].length - bare![1]!.length;
+    if (known.some((k) => k.end > clause.start + verbAt && k.start < clause.end)) continue;
     const phrase = clause.text.slice(verbAt).replace(/[.!?]+$/, '');
     if (phrase.split(/\s+/).length < 2) continue;
     const start = clause.start + (m ? m.index : verbAt);
@@ -196,11 +203,22 @@ export function extractFeatures(ctx: Context): Candidate[] {
     const matches = matchTerms(s, FEATURE_TERMS).filter((m) => {
       const after = ctx.norm.slice(m.end, m.end + 12);
       const before = ctx.norm.slice(Math.max(s.start, m.start - 90), m.start);
-      if (/^\s+(?:page|screen)s?\b/i.test(after) || pageLists.some(([a, b]) => m.start >= a && m.end <= b)) return false;
+      if ((m.term.name !== 'Donations' && /^\s+(?:page|screen)s?\b/i.test(after)) || pageLists.some(([a, b]) => m.start >= a && m.end <= b)) return false;
       if (/\b(?:send|share|provide|email)\b[^,;]*$/i.test(before) && /\b(?:we|i)(?:'ll| will| can)\b/i.test(before)) return false; // Content promises.
       return !(m.term.name === 'Photo gallery' && /\bart $/i.test(before));
     });
     out.push(...classifyMatches(ctx, s, matches, 'features', 'feature'), ...extractCapabilities(ctx, matches, s));
+    // "I don't want a blog or a shop": the refusal covers the plain item after "or".
+    const items = [...matches, ...matchTerms(s, DELIVERABLE_TERMS)];
+    s.clauses.forEach((c, i) => {
+      const item = c.joiner === 'or' && i > 0 ? /^(?:an? |any |the )?([a-z][\w-]*(?: [a-z][\w-]*)?)[.!]*$/i.exec(c.text) : null;
+      if (!item || items.some((m) => m.start < c.end && c.start < m.end)) return;
+      const at = c.start + c.text.indexOf(item[1]!);
+      const reading = read(ctx, s, at);
+      if (reading.kind !== 'excluded' || !/\b(?:want|need|require|add|include|no|without|avoid|skip)\b/i.test(ctx.norm.slice(reading.start, at))) return;
+      const name = item[1]!.charAt(0).toUpperCase() + item[1]!.slice(1);
+      out.push(makeCandidate(ctx, { slot: 'context', kind: 'exclusion', status: 'confirmed', name: `Not wanted: ${name}`, value: name, start: reading.start, end: at + item[1]!.length, explanation: 'The client rules this out.' }));
+    });
   }
   return out;
 }

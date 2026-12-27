@@ -19,11 +19,15 @@ function extractUnrecognised(ctx: Context, found: Candidate[]): Candidate[] {
   const isFree = (a: number, b: number) => ![...found, ...out].some((c) => c.start < b && a < c.end);
   for (const s of ctx.sentences) {
     for (const c of s.clauses) {
-      const strong = /\b(?:needs?|wants?|must|should|requires?|include|add|would like|'d like|please|has to|have to)\b/i.test(c.text) && hasCue(c.text);
+      const strong = /\b(?:needs?|wants?|must|should|requires?|include|add|would like|'d like|please|has to|have to|change|replace|remove|fix|build|create|develop)\b/i.test(c.text) && hasCue(c.text);
       const words = c.text.replace(/[^\w\s]/g, '').trim().split(/\s+/).length;
       if (!strong || words < 3 || words > 40 || SMALL_TALK.test(c.text) || !isFree(c.start, c.end) || /^\W*(?:we|i)?\s*(?:need|want) (?:it|this|that|one)\W*$/i.test(c.text)) continue;
       const end = c.end - (/[.!?]+$/.exec(c.text)?.[0].length ?? 0);
       out.push(makeCandidate(ctx, { slot: 'context', kind: 'unrecognised', status: 'unclear', name: 'Other request', start: c.start, end, explanation: 'This looks like a request, but it does not match a known requirement. Please read it yourself.' }));
+    }
+    const problem = /\b(?:our|my|the) (?:\w+ )?(?:web ?site|site|app|store|shop|page|portal|system)\b[^.;!?]*?\b(?:is|are|looks?|keeps?|feels?|gets?)\b[^.;!?]*?\b(?:slow|broken|outdated|old|down|crash\w*|confusing|hacked|not working)\b[^.,;!?]*/i.exec(s.text);
+    if (problem && isFree(s.start + problem.index, s.start + problem.index + problem[0].length)) {
+      out.push(makeCandidate(ctx, { slot: 'context', kind: 'problem', status: 'unclear', name: 'Reported problem', start: s.start + problem.index, end: s.start + problem.index + problem[0].length, explanation: 'The client describes a problem, but not what a finished fix looks like.' }));
     }
     for (const h of hitsIn(ctx, s.start, s.end, ['deferred'])) {
       if (!isFree(h.start, h.end)) continue;
@@ -55,6 +59,11 @@ export function extract(ctx: Context): Extraction {
   const candidates = mergeRepeats(all);
   promoteFeatures(candidates);
   const other = extractUnrecognised(ctx, all);
-  other.forEach((c, i) => { if (i) c.name = `${c.name} ${i + 1}`; });
+  const seen = new Map<string, number>();
+  for (const c of other) {
+    const n = (seen.get(c.name) ?? 0) + 1;
+    seen.set(c.name, n);
+    if (n > 1) c.name = `${c.name} ${n}`;
+  }
   return { candidates: [...candidates, ...other], gaps };
 }

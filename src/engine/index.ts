@@ -6,6 +6,7 @@ import { generateChecklist } from './generateChecklist';
 import { generateQuestions } from './generateQuestions';
 import type { AnalysisResult, Finding } from './types';
 
+export { checkInput } from './checkInput';
 export { briefToText, TO_BE_CONFIRMED } from './generateBrief';
 export { checklistToText } from './generateChecklist';
 export { questionsToText } from './generateQuestions';

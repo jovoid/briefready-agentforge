@@ -4,7 +4,7 @@ import { checklistToText, TO_BE_CONFIRMED } from '../engine/index.ts';
 import AutoTextarea from './AutoTextarea.jsx';
 import CopyButton from './CopyButton.jsx';
 
-export default function ChecklistEditor({ checklist, dispatch }) {
+export default function ChecklistEditor({ checklist, removed, dispatch }) {
   const [draft, setDraft] = useState('');
   const input = useRef(null);
   const done = checklist.filter((i) => i.done).length;
@@ -36,6 +36,14 @@ export default function ChecklistEditor({ checklist, dispatch }) {
           </li>
         ))}
       </ul>
+      <div role="status">
+        {removed && (
+          <p className="flex flex-wrap items-center gap-2 rounded-md bg-canvas px-3 py-2 text-sm">
+            <span className="min-w-0 break-words">Removed “{removed.item.text}”.</span>
+            <button type="button" className="btn btn-quiet" onClick={() => { dispatch({ type: 'undoRemove' }); input.current?.focus({ preventScroll: true }); }}>Undo</button>
+          </p>
+        )}
+      </div>
       <form onSubmit={add} className="flex gap-2 border-t border-line pt-4">
         <label htmlFor="new-item" className="sr-only">New checklist item</label>
         <input id="new-item" ref={input} value={draft} onChange={(e) => setDraft(e.target.value)} placeholder="New checklist item" autoComplete="off" className="field placeholder:text-soft" />

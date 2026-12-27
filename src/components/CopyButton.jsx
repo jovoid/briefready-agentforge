@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { Check, Copy, TriangleAlert } from 'lucide-react';
 import { copyText } from '../state/copyText.js';
 
-export default function CopyButton({ label, getText }) {
+export default function CopyButton({ label, getText, disabled = false }) {
   const [result, setResult] = useState(null);
   const timer = useRef(0);
   useEffect(() => () => clearTimeout(timer.current), []);
@@ -17,7 +17,7 @@ export default function CopyButton({ label, getText }) {
 
   return (
     <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
-      <button type="button" className="btn btn-primary" onClick={copy}><Copy size={16} aria-hidden="true" /> {label}</button>
+      <button type="button" className="btn btn-primary" disabled={disabled} onClick={copy}><Copy size={16} aria-hidden="true" /> {label}</button>
       <span role="status" className="text-sm font-medium">
         {result === 'done' && <span className="inline-flex items-center gap-1.5 text-confirmed"><Check size={16} aria-hidden="true" /> Copied</span>}
         {result === 'failed' && <span className="inline-flex items-center gap-1.5 text-missing"><TriangleAlert size={16} aria-hidden="true" /> Copy failed. Select the text and copy it yourself.</span>}

@@ -3,20 +3,27 @@ import { FileSearch } from 'lucide-react';
 import BriefEditor from './BriefEditor.jsx';
 import ChecklistEditor from './ChecklistEditor.jsx';
 import QuestionsPanel from './QuestionsPanel.jsx';
+import NextStep from './NextStep.jsx';
 import ReviewPanel from './ReviewPanel.jsx';
 
-const TABS = [['review', 'Review'], ['brief', 'Brief'], ['checklist', 'Checklist'], ['questions', 'Questions']];
+const TABS = [['review', 'Review'], ['questions', 'Questions'], ['brief', 'Brief'], ['checklist', 'Checklist']];
 
 const EMPTY = {
   review: 'Each point in the request appears here as Confirmed, Unclear or Missing, with the client’s exact words as evidence.',
   brief: 'A draft brief appears here, written only from what the client confirmed. You can edit every field.',
   checklist: 'Confirmed deliverables and features appear here as a list you can tick, edit and extend.',
-  questions: 'Questions to send back to the client appear here, one for each gap in the request.',
+  questions: 'Questions to send back to the client appear here, one for each gap, with the most important first.',
 };
 
-export default function OutputTabs({ state, dispatch, tab, setTab, panelRef }) {
+export default function OutputTabs({ state, dispatch, panelRef }) {
   const buttons = useRef({});
-  const { analysis } = state;
+  const { analysis, tab } = state;
+  const setTab = (id) => dispatch({ type: 'tab', tab: id });
+  const next = (id) => {
+    setTab(id);
+    buttons.current[id].focus({ preventScroll: true });
+    panelRef.current?.scrollIntoView({ block: 'start' });
+  };
 
   const onKeyDown = (e) => {
     const at = TABS.findIndex(([id]) => id === tab);
@@ -44,10 +51,10 @@ export default function OutputTabs({ state, dispatch, tab, setTab, panelRef }) {
             <p className="font-semibold">Nothing analysed yet</p>
             <p className="max-w-sm text-soft">{EMPTY[tab]}</p>
           </div>
-        ) : tab === 'review' ? <ReviewPanel analysis={analysis} />
-          : tab === 'brief' ? <BriefEditor brief={state.brief} dispatch={dispatch} />
-          : tab === 'checklist' ? <ChecklistEditor checklist={state.checklist} dispatch={dispatch} />
-          : <QuestionsPanel questions={state.questions} dispatch={dispatch} />}
+        ) : tab === 'review' ? <ReviewPanel state={state} dispatch={dispatch} onQuestions={() => next('questions')} />
+          : tab === 'questions' ? <div className="space-y-5"><QuestionsPanel questions={state.questions} dispatch={dispatch} /><NextStep onClick={() => next('brief')}>Next: the draft brief</NextStep></div>
+          : tab === 'brief' ? <div className="space-y-5"><BriefEditor brief={state.brief} dispatch={dispatch} /><NextStep onClick={() => next('checklist')}>Next: the checklist</NextStep></div>
+          : <ChecklistEditor checklist={state.checklist} removed={state.removed} dispatch={dispatch} />}
       </div>
     </section>
   );

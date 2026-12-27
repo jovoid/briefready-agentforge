@@ -84,6 +84,10 @@ export interface ChecklistItem {
   unresolved: boolean;
 }
 
+/** Effect on each part of the project, from 0 (none) to 3 (large). */
+export interface Impact { scope: number; deadline: number; cost: number }
+export type ImpactLevel = 'high' | 'medium' | 'low';
+
 export interface Question {
   id: string;
   slot: FindingSlot;
@@ -91,6 +95,12 @@ export interface Question {
   /** Why this is being asked; always an Unclear or Missing finding. */
   reason: 'unclear' | 'missing';
   findingIds: string[];
+  impact: Impact;
+  level: ImpactLevel;
+  /** Plain-language reason for the position in the list. */
+  why: string;
+  /** Whether the question goes into the copied message. */
+  include: boolean;
 }
 
 export interface AnalysisResult {

@@ -2,7 +2,7 @@ import { clauseAt, makeCandidate, read, type Context } from '../classify';
 import type { Candidate, VagueHit } from '../types';
 
 const COLOUR = '(?:(?:dark|light|navy|sky|royal|forest|bright|pastel|deep) )?(?:red|blue|green|yellow|orange|purple|pink|black|white|gr[ae]y|gold|golden|silver|brown|beige|teal|maroon|navy|cream|turquoise|lavender)';
-const COLOURS = new RegExp(`(?:#[0-9a-f]{6}\\b|\\b${COLOUR})(?:(?:\\s*,\\s*|\\s*(?:and|&|/|with)\\s*)(?:#[0-9a-f]{6}|${COLOUR})\\b)*(?:\\s+(?:colou?rs?|theme|palette|scheme|tones?|shades?))?`, 'gi');
+const COLOURS = new RegExp(`(?:#[0-9a-f]{6}\\b|\\b${COLOUR})(?:(?:\\s*,\\s*|\\s*(?:and|&|/|with)\\s*|\\s+n\\s+)(?:#[0-9a-f]{6}|${COLOUR})\\b)*(?:\\s+(?:colou?rs?|theme|palette|scheme|tones?|shades?))?`, 'gi');
 const REFERENCE = /\b(?:(?:look(?:s|ing)?|design(?:ed)?|style[d]?|layout|feel|theme)\b[^.;!?]{0,25}?\b(?:like|similar to|inspired by|based on)|(?:inspired by|[Rr]eference(?: site| website)?(?: is)?:?|same (?:style|look|design) as))\s+((?:https?:\/\/)?(?:[\w-]+\.)+[a-z]{2,}(?:\/\S*)?|[A-Z][\w&']*(?:\s+[A-Z][\w&']*)*)/g;
 const LIKE_NAME = /\b(?:something |just |an? \w+ )?(?:like|similar to)\s+((?:https?:\/\/)?(?:[\w-]+\.)+[a-z]{2,}(?:\/\S*)?|[A-Z][\w&]*(?:\s+[A-Z][\w&]*)*)/g;
 

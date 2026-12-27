@@ -1,5 +1,5 @@
 /**
- * Builds docs/BriefReady_Round2_Report.pdf from docs/ROUND2_REPORT.md using an
+ * Builds docs/BriefReady_Round3_Report.pdf from docs/ROUND3_REPORT.md using an
  * installed Chrome or Edge. Links come from docs/links.json.
  *
  *   npm run report -- <tests passed> <browser checks passed>
@@ -17,7 +17,7 @@ const browser = [process.env.BROWSER_PATH, 'C:/Program Files/Google/Chrome/Appli
 if (!browser) throw new Error('No Chrome or Edge found. Set BROWSER_PATH.');
 
 const values = { ...JSON.parse(readFileSync(join(docs, 'links.json'), 'utf8')), tests, e2e };
-const source = readFileSync(join(docs, 'ROUND2_REPORT.md'), 'utf8').replace(/\{\{(\w+)\}\}/g, (_, k) => values[k]);
+const source = readFileSync(join(docs, 'ROUND3_REPORT.md'), 'utf8').replace(/\{\{(\w+)\}\}/g, (_, k) => values[k]);
 
 const escape = (s) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
 const inline = (s) => escape(s)
@@ -42,7 +42,7 @@ const html = source.trim().split(/\n{2,}/).map((block) => {
   return `<p>${inline(lines.join(' '))}</p>`;
 }).join('\n');
 
-const page = `<!doctype html><html lang="en"><meta charset="utf-8"><title>BriefReady Round 2 Report</title><base href="${pathToFileURL(docs)}"><style>
+const page = `<!doctype html><html lang="en"><meta charset="utf-8"><title>BriefReady Round 3 Report</title><base href="${pathToFileURL(docs)}"><style>
 @page { size: A4; margin: 19mm 18mm 20mm; @bottom-left { content: "BriefReady, Team AgentForge"; font: 8.5pt "Segoe UI", sans-serif; color: #51606f } @bottom-right { content: counter(page) " of " counter(pages); font: 8.5pt "Segoe UI", sans-serif; color: #51606f } }
 body { font: 10.5pt/1.5 "Segoe UI", system-ui, sans-serif; color: #17212e; margin: 0 }
 h1 { font-size: 27pt; line-height: 1.15; margin: 0 0 4pt; color: #1d3a5f } h1 + p { color: #51606f; margin: 0 0 14pt }
@@ -56,7 +56,7 @@ figure { margin: 4pt 0 14pt; break-inside: avoid } img { width: 100%; border: .7
 
 const work = mkdtempSync(join(tmpdir(), 'briefready-report-'));
 const input = join(work, 'report.html');
-const output = resolve(docs, 'BriefReady_Round2_Report.pdf');
+const output = resolve(docs, 'BriefReady_Round3_Report.pdf');
 writeFileSync(input, page);
 try {
   execFileSync(browser, ['--headless=new', `--user-data-dir=${join(work, 'profile')}`, '--no-first-run', '--allow-file-access-from-files', '--no-pdf-header-footer', `--print-to-pdf=${output}`, pathToFileURL(input).href], { stdio: 'ignore', timeout: 60000 });

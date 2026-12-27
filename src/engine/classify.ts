@@ -16,13 +16,13 @@ export function createContext(text: string): Context {
 /** The client asks for something. */
 const CUE = /\b(?:needs?|needed|want(?:s|ed)?|requires?|required|must|should|would like|'d like|'d love|would love|looking (?:for|to)|look for|please|add(?:ing)?|includ(?:e|es|ing)|integrate|redesign|re-?build|revamp|re-?do|set ?up|allow|let|enable|able to|has to|have to|planning (?:to|for)|interested in|hire|help (?:me|us)|will (?:need|have|include|show)|can (?:users?|customers?|you|we)|(?:users?|customers?|clients?|people|visitors?|students?|admins?|they|members?) can|keep it|(?:it|this|project)(?:'s| is| will be) (?:for )?an?|(?:'re|'m|are|am) (?:now )?(?:launching|building|creating|developing|making|planning)|prefer|expecting|features?:|deliverables?:|pages?:|scope:|requirements?:)/i;
 /** Building verbs are requests, unless the client describes their own trade. */
-const BUILD = /\b(?:build|create|design|develop|make|show|display|provide|deliver|update|improve|fix|launch)\b/i;
+const BUILD = /\b(?:build|create|design|develop|make|show|display|provide|deliver|update|improve|fix|launch|change|replace|remove)\b/i;
 const OWN_TRADE = /\b(?:we|i|they|who|that|he|she|company|team|agency)\s+(?:also\s+|mainly\s+|usually\s+)?(?:build|create|design|develop|make|sell|offer|provide|deliver|show|display)\b/i;
 /** Background facts: what exists, what they do, what others have. */
 const BACKGROUND = /\b(?:(?:we|i)(?:'ve| have| already| currently| had| run| own| manage| operate| sell| offer| are|'re| am|'m| started| use| make| built)|i'm|already (?:have|has|got)|currently|(?:our|my|the) (?:current|existing|old|previous) |competitors?|used to|last (?:year|month|time)|previous(?:ly)?|(?:built|made)(?! (?:on|in|with|using|for|by)\b) |(?:hired|had) )/i;
 const REWORK = /\b(?:redesign|re-?build|revamp|refresh|update|improve|fix|migrate|redo)\b/i;
-const NEGATION = /\b(?:no need (?:for|of)|don't (?:need|want|require|add|include|have|use)|do not (?:need|want|require|add|include)|doesn't (?:need|have to)|does not need|not (?:need(?:ed)?|required|want|looking for|a|an|interested in)|without|avoid|exclud(?:e|ing)|instead of|rather than|skip(?: the)?|no)\b(?! (?:later|more|less|longer|rush|hurry|idea|problem|issue))/gi;
-const POLITE_REQUEST = /^\W*(?:(?:hi|hello|hey|dear)\b[^,.!]{0,25}[,.!]?\s*)?(?:so |and |also )?(?:can|could|would|will) (?:you|someone|anyone)\b/i;
+const NEGATION = /\b(?:no need (?:for|of)|don't (?:need|want|require|add|include|have|use)|do not (?:need|want|require|add|include)|doesn't (?:need|have to)|does not need|not (?:need(?:ed)?|required|want|looking for|a|an|interested in)|without|avoid|exclud(?:e|ing)|instead of|rather than|skip(?: the)?|remov(?:e|ing)|get rid of|no)\b(?! (?:later|more|less|longer|rush|hurry|idea|problem|issue))/gi;
+const POLITE_REQUEST = /^\W*(?:(?:hi|hello|hey|dear)\b[^,.!]{0,25}[,.!]?\s*)?(?:so |and |also )?(?:can|could|would|will) (?:you|u|someone|anyone)\b/i;
 
 /** "Need a site, maybe 5 pages?" asks about the pages, not about the site. */
 const INTERROGATIVE = /^\W*(?:(?:and|so|also|but)\s+)?(?:do|does|did|should|shall|is|are|can|could|would|will|what|how|which|where|when|who|why|any|maybe|perhaps|is it)\b/i;

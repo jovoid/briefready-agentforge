@@ -6,29 +6,19 @@ BriefReady reads one pasted client message and sorts it into what is **Confirmed
 
 **Live website:** https://briefready-agentforge.vercel.app
 
-Built by Team AgentForge for CodeWarriors India 2026, Round 2.
+Built by Team AgentForge for CodeWarriors India 2026. The [Round 3 report](docs/BriefReady_Round3_Report.pdf) covers the features, architecture, testing and roadmap.
 
+![A selected finding highlighted in the client's own words](docs/screenshots/round3/trace.png)
 
-## What it does
+## How to use it
 
-- **Review:** a status for each of twelve project decisions, and every finding with its quotation and character positions. Filter by status.
-- **Brief:** an editable brief written from Confirmed findings only. Everything else reads "To be confirmed".
-- **Checklist:** confirmed deliverables and features. Tick, edit, add and remove items.
-- **Questions:** one editable question for each Unclear or Missing point.
-- Copy the brief, checklist or questions, with a clear success or failure message.
-- Clear All resets everything. Analysing again asks first if it would replace your edits.
+1. **Paste** the client's message and choose **Analyse**, or choose **Try an example**.
+2. **Review** the twelve project decisions. Select any finding to highlight its exact words in the request.
+3. **Ask:** the Questions tab lists one question for each gap, most important first. Edit them, untick any you do not need, and choose **Copy as one message**.
+4. **Brief:** edit the draft. It is written from Confirmed findings only, and everything else reads "To be confirmed".
+5. **Checklist:** tick, edit, add and remove items.
 
-**How to Use BriefReady**
-
-1. Paste a Client Request: Copy and paste the client's project requirements into the input area.
-2. Analyse the Request: Let BriefReady examine the message and identify project decisions.
-3. Review Findings: Examine Confirmed, Unclear and Missing information, including supporting quotations.
-4. Generate Your Brief: Review and edit the project brief based only on confirmed information.
-5. Manage Your Checklist: Edit, add, remove and tick deliverables and features.
-6. Prepare Client Questions: Review questions that need clarification from the client.
-7. Copy Your Results: Copy the brief, checklist or questions for further use.
-
-Important: Always verify the findings before sharing the generated project brief with a client.
+Your work is saved in your browser and is still there after a refresh. **Clear All** deletes it.
 
 ## Technology
 
@@ -39,9 +29,13 @@ React (JSX), Vite, TypeScript (analysis engine), Tailwind CSS, Lucide React and 
 You need Node.js 22.12 or later.
 
 ```bash
+git clone https://github.com/jovoid/briefready-agentforge.git
+cd briefready-agentforge
 npm install
 npm run dev
 ```
+
+Then open the address it prints, normally http://localhost:5173. There is nothing to configure: no keys, database or environment file.
 
 | Command | What it does |
 |---|---|
@@ -50,7 +44,7 @@ npm run dev
 | `npm run build` | Writes the static site to `dist/` |
 | `npm run preview` | Serves `dist/` at http://localhost:4173 |
 | `npm run check` | Typecheck, tests and build in one go |
-| `npm run e2e` | Checks the whole workflow in headless Chrome or Edge. Start `npm run preview` first, or pass a URL: `npm run e2e -- https://your-site` |
+| `npm run e2e` | Checks the whole journey in headless Chrome or Edge, which must be installed. Run `npm run build`, then `npm run preview` in another terminal, or pass a URL: `npm run e2e -- https://your-site` |
 
 ## Deploy it
 
@@ -71,20 +65,21 @@ src/
     classify.ts        hedge scope, refusals, requests and background facts
     decisionSlots.ts   the twelve decisions and their Missing findings
     generateBrief.ts, generateChecklist.ts, generateQuestions.ts
+    checkInput.ts      warns about text that cannot be read
     index.ts           analyse(text), the only entry point
-  data/                word lists, decision slots and question wording
+  data/                word lists, decision slots, question wording and impact scores
   components/          React interface
-  state/               reducer and clipboard
-  tests/               Vitest suite and 20 synthetic sample requests
+  state/               reducer, autosave and clipboard
+  tests/               Vitest suite and 40 made-up sample requests
 scripts/               end-to-end check and report builder
-docs/                  Round 2 report, feature checklist, screenshots
+docs/                  reports, feature checklist, screenshots
 ```
 
-To teach the engine a new phrase, add it to `src/data/dictionaries.ts`.
+To teach the engine a new phrase, add it to `src/data/dictionaries.ts`. To change how questions are ranked, edit `src/data/impact.ts`.
 
 ## Privacy
 
-All analysis runs in the browser. The production page carries a content security policy (`connect-src 'none'`) that stops it from opening any network connection, so pasted text cannot be sent anywhere. Nothing is stored: a refresh clears the page. User text is only ever shown as plain text.
+All analysis runs in the browser. The production page carries a content security policy (`connect-src 'none'`) that stops it from opening any network connection, so pasted text cannot be sent anywhere. Your work is saved only in your own browser's local storage, and Clear All deletes it. On a shared computer, use Clear All when you finish. User text is only ever shown as plain text.
 
 ## Limitations
 
@@ -92,13 +87,15 @@ All analysis runs in the browser. The production page carries a content security
 - English only.
 - Requests it cannot place are shown as Unclear ("Other request"). Sentences that do not look like requests are not listed.
 - It does not know today's date, so it cannot tell that a deadline has passed.
-- Edits are lost on refresh.
+- It holds one request at a time, in one browser. With two tabs open, only the latest change is kept.
+- It has been tested on made-up requests only, not on real client messages.
 
-## Planned for Round 3
+## Roadmap
 
-1. Click a finding to highlight its phrase in the request.
-2. Rank questions by impact on scope, deadline and cost.
-3. Test on varied real requests, and autosave edits.
+1. Test on real client requests, collected with permission, and with freelancers.
+2. Export to PDF and Word, and keep several projects.
+3. Compare a client's reply with the open questions.
+4. Support Hindi and other Indian languages.
 
 ## Team AgentForge
 
@@ -109,4 +106,4 @@ All analysis runs in the browser. The production page carries a content security
 | Kannappan Subramanian | [@kannappan456](https://github.com/kannappan456) | Research and documentation |
 | Joshua Jebaasir A | [@jovoid](https://github.com/jovoid) | Building the website |
 
-AI tools were used extensively to write the code, tests and documentation. See Section 14 of the [Round 2 report](docs/BriefReady_Round2_Report.pdf).
+AI tools were used extensively to write the code, tests and documentation. See Section 9 of the [Round 3 report](docs/BriefReady_Round3_Report.pdf).

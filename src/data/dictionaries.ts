@@ -79,7 +79,7 @@ export const DELIVERABLES: TermDefinition[] = [
   { name: 'Software system', pattern: '(?:crm|erp|pos|software)(?: (?:system|tool|application))?|(?:management|billing|ticketing|invoic(?:es?|ing)) system|internal tool', paged: true },
   { name: 'Social media posts', pattern: '(?:social media|instagram|facebook) (?:posts?|creatives?|graphics|banners?)' },
   { name: 'Brand identity', pattern: '(?:brand(?:ing)? identity|branding(?! guidelines)|brand kit)' },
-  { name: 'Logo', pattern: 'logo(?:s| design)?', skipIfOwned: true },
+  { name: 'Logo', pattern: '(?<!sponsor )(?<!sponsors )(?<!partner )(?<!client )(?<!customer )(?<!clients )logo(?:s| design)?(?! (?:section|wall|strip))', skipIfOwned: true },
   { name: 'Business cards', pattern: '(?:business|visiting) cards?', skipIfOwned: true },
   { name: 'Brochure', pattern: 'brochures?', skipIfOwned: true },
   { name: 'Flyer', pattern: 'fl[iy]ers?|leaflets?|pamphlets?', skipIfOwned: true },
@@ -98,12 +98,17 @@ export const FEATURES: TermDefinition[] = [
   { name: 'Contact form', pattern: '(?:contact(?:[- ]us)?|enquiry|inquiry) form' },
   { name: 'Feedback form', pattern: 'feedback form' },
   { name: 'Application form', pattern: 'application form' },
+  { name: 'Admissions form', pattern: '(?:online )?admissions? form' },
+  { name: 'Event registration', pattern: '(?:event|webinar|workshop|tournament|conference|race|camp) (?:registration|sign[- ]?up)(?: form)?' },
+  // A form that collects details is not a user account with a password.
+  { name: 'Registration form', pattern: '(?:\\w+ )?(?:registration|sign[- ]?up) form' },
   { name: 'Quote request form', pattern: '(?:quote|quotation)(?: request)? form' },
   { name: 'Order tracking', pattern: '(?:order|delivery|shipment) tracking|track(?:ing)?(?: (?:their|an?|the))? (?:orders?|deliver(?:y|ies)|shipments?)' },
   { name: 'Online ordering', pattern: '(?:online|food|takeaway) order(?:s|ing)|order(?:ing)?(?: \\w+)? online|place(?: an?)? orders?|take orders' },
-  { name: 'Online payments', pattern: '(?:online|card|upi|secure) payments?|payment (?:gateway|integration|option|system)s?|pay online|accept payments?|razorpay|stripe|paypal' },
+  { name: 'Online payments', pattern: '(?:online|card|upi|secure) payments?|payment (?:gateway|integration|option|system)s?|fees? payments?|pay online|accept payments?|razorpay|stripe|paypal' },
   { name: 'Booking', pattern: '(?:(?:online|table|appointment|room|class|ticket) )?(?:booking|reservation)s?(?: (?:system|form|page|calendar))?|(?:appointment|class) scheduling|(?:book|reserve|schedule)(?: \\w+)? (?:appointments?|tables?|rooms?|class(?:es)?|slots?|tickets?|sessions?|visits?|online)' },
-  { name: 'User accounts and login', pattern: 'log[- ]?in|sign[- ]?in|sign[- ]?up|user accounts?|(?:\\w+ )?registration|user authentication' },
+  { name: 'User accounts and login', pattern: 'log[- ]?in|sign[- ]?in|sign[- ]?up|user accounts?|(?:user|member|customer|account) registration|user authentication' },
+  { name: 'Registration', pattern: '(?:\\w+ )?registration' },
   { name: 'User profiles', pattern: '(?:user|member|customer) profiles?' },
   { name: 'Abandoned cart emails', pattern: 'abandoned[- ]cart (?:emails?|reminders?|recovery)' },
   { name: 'Shopping cart', pattern: '(?:shopping )?(?:cart|basket)(?: page)?' },
@@ -119,7 +124,9 @@ export const FEATURES: TermDefinition[] = [
   { name: 'FAQ', pattern: "faqs?" },
   { name: 'Newsletter sign-up', pattern: 'newsletter(?: (?:sign[- ]?up|subscription))?' },
   { name: 'Live chat', pattern: '(?:live|in-app|real[- ]time|group) chat|chat (?:support|feature|box|widget|option|function)|(?<=\\ba )chat(?! with)' },
-  { name: 'Chatbot', pattern: 'chat ?bot' },
+  { name: 'Chatbot', pattern: '(?:(?:whats ?app|telegram|messenger|discord|ai) )?chat ?bots?|(?:whats ?app|telegram|messenger|discord|ai) bots?' },
+  { name: 'Notice board', pattern: 'notice ?boards?' },
+  { name: 'Countdown timer', pattern: 'countdown(?: timer| clock)?' },
   { name: 'WhatsApp contact', pattern: 'whats ?app (?:button|chat|integration|link|icon|ordering)' },
   { name: 'Social media links', pattern: 'social media (?:links?|icons?|integration|feeds?)|links? to(?: our)? (?:instagram|facebook|social)|instagram feed' },
   { name: 'Map or location', pattern: 'google maps?|(?:location |store )?map|store locator|(?:our )?location (?:page|section)' },
@@ -138,7 +145,7 @@ export const FEATURES: TermDefinition[] = [
   { name: 'Inventory management', pattern: '(?:inventory|stock)(?: (?:management|tracking))?' },
   { name: 'Invoicing', pattern: 'invoic(?:es?|ing)' },
   { name: 'Discount codes', pattern: '(?:discount|coupon|promo) codes?|coupons' },
-  { name: 'File upload', pattern: 'file uploads?|upload(?:ing)? (?:files?|documents?|photos?|images?|resumes?)' },
+  { name: 'File upload', pattern: '(?:file|document|image|photo) uploads?|upload(?:ing)? (?:files?|documents?|photos?|images?|resumes?)' },
   { name: 'Export', pattern: 'export(?:ed|ing)?(?: \\w+)? (?:to|as) (?:pdf|excel|csv)|(?:pdf|excel|csv) export' },
   { name: 'Donations', pattern: '(?:online )?donations?' },
   { name: 'Attendance', pattern: 'attendance(?: tracking)?' },
@@ -162,4 +169,4 @@ export const PLATFORMS: TermDefinition[] = [
 export const PAGE_NAMES = ['home', 'homepage', 'about(?: us)?', 'contact(?: us)?', 'services?', 'products?', 'menu', 'gallery', 'portfolio', 'projects', 'pricing', 'blog', 'news', 'events?', 'faqs?', 'team', 'careers', 'testimonials', 'shop', 'cart', 'checkout', 'login', 'profile', 'settings', 'courses', 'rooms', 'booking', 'privacy(?: policy)?', 'terms(?: and conditions)?'];
 
 /** Verbs that make "users should be able to ..." a concrete capability. */
-export const ACTION_VERBS = ['access', 'add', 'answer', 'approve', 'ask', 'change', 'choose', 'collect', 'complete', 'connect', 'contact', 'earn', 'email', 'enter', 'get', 'listen', 'read', 'receive', 'reject', 'report', 'review', 'send', 'sign', 'take', 'write', 'apply', 'assign', 'book', 'browse', 'buy', 'calculate', 'cancel', 'chat', 'check', 'compare', 'convert', 'create', 'delete', 'display', 'donate', 'download', 'edit', 'enrol', 'enroll', 'export', 'filter', 'find', 'follow', 'generate', 'import', 'invite', 'join', 'leave', 'list', 'log', 'manage', 'mark', 'message', 'notify', 'order', 'pay', 'play', 'post', 'print', 'rate', 'record', 'register', 'remind', 'rent', 'request', 'reschedule', 'reserve', 'save', 'scan', 'schedule', 'search', 'see', 'select', 'sell', 'share', 'show', 'sort', 'store', 'submit', 'subscribe', 'sync', 'track', 'update', 'upload', 'view', 'vote', 'watch'];
+export const ACTION_VERBS = ['access', 'add', 'answer', 'approve', 'ask', 'change', 'choose', 'collect', 'comment', 'complete', 'connect', 'contact', 'earn', 'email', 'enter', 'get', 'listen', 'read', 'receive', 'reject', 'report', 'review', 'send', 'sign', 'take', 'write', 'apply', 'assign', 'book', 'browse', 'buy', 'calculate', 'cancel', 'chat', 'check', 'compare', 'convert', 'create', 'delete', 'display', 'donate', 'download', 'edit', 'enrol', 'enroll', 'export', 'filter', 'find', 'follow', 'generate', 'import', 'invite', 'join', 'leave', 'list', 'log', 'manage', 'mark', 'message', 'notify', 'order', 'pay', 'play', 'post', 'print', 'pull', 'fetch', 'rate', 'record', 'register', 'remind', 'rent', 'request', 'reschedule', 'reserve', 'save', 'scan', 'schedule', 'search', 'see', 'select', 'sell', 'share', 'show', 'sort', 'store', 'submit', 'subscribe', 'sync', 'track', 'update', 'upload', 'view', 'vote', 'watch'];

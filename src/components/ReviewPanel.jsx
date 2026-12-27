@@ -1,13 +1,16 @@
 import { useState } from 'react';
+import { Highlighter } from 'lucide-react';
 import { DECISION_SLOTS } from '../data/dictionaries.ts';
+import { checkInput } from '../engine/index.ts';
+import NextStep from './NextStep.jsx';
 import StatusBadge, { STATUS } from './StatusBadge.jsx';
 
 const LABELS = { ...Object.fromEntries(DECISION_SLOTS.map((s) => [s.id, s.label])), context: 'Other points in the request' };
 const FILTERS = ['all', 'confirmed', 'unclear', 'missing'];
 
-function FindingCard({ finding }) {
+function FindingCard({ finding, active, stale, onTrace }) {
   return (
-    <li className={`rounded-md border border-l-4 border-line bg-white px-4 py-3 ${STATUS[finding.status].edge}`}>
+    <li className={`relative rounded-md border border-l-4 border-line bg-white px-4 py-3 ${STATUS[finding.status].edge} ${active ? 'ring-2 ring-brand' : ''}`}>
       <div className="flex flex-wrap items-start justify-between gap-x-3 gap-y-1">
         <h4 className="min-w-0 font-semibold break-words">{finding.name}</h4>
         <StatusBadge status={finding.status} />
@@ -19,11 +22,27 @@ function FindingCard({ finding }) {
         </blockquote>
       )}
       {finding.explanation && <p className="mt-1.5 text-sm text-soft">{finding.explanation}</p>}
+      {finding.status !== 'missing' && (
+        // The button covers the card, so selecting the finding anywhere works.
+        <button type="button" id={`trace-${finding.id}`} aria-pressed={active} disabled={stale} onClick={onTrace} className="mt-1.5 inline-flex min-h-8 items-center gap-1.5 text-sm font-semibold text-brand underline-offset-4 after:absolute after:inset-0 after:rounded-md hover:underline disabled:cursor-not-allowed disabled:text-soft disabled:no-underline">
+          <Highlighter size={15} aria-hidden="true" />
+          {stale ? 'Analyse again to trace this' : active ? 'Hide highlight' : 'Show in request'}
+          <span className="sr-only">: {finding.name}</span>
+        </button>
+      )}
     </li>
   );
 }
 
-export default function ReviewPanel({ analysis }) {
+const NOTICES = {
+  language: 'Much of this text does not look like English. BriefReady reads English only, so the results below are not reliable. Translate the message first, then analyse again.',
+  nothing: 'No project details were recognised in this text. Check that you pasted the client’s full message, in English. Everything below is listed as Missing.',
+};
+
+export default function ReviewPanel({ state, dispatch, onQuestions }) {
+  const { analysis, trace, questions } = state;
+  const stale = state.request !== analysis.text;
+  const notice = NOTICES[checkInput(analysis.text, analysis.findings)];
   const [filter, setFilter] = useState('all');
   const { findings, slots } = analysis;
   const count = (status) => (status === 'all' ? findings.length : findings.filter((f) => f.status === status).length);
@@ -32,6 +51,7 @@ export default function ReviewPanel({ analysis }) {
 
   return (
     <div className="space-y-6">
+      {notice && <p role="alert" className="rounded-md border border-unclear/40 bg-unclear-bg p-3 text-sm font-medium text-unclear">{notice}</p>}
       <section aria-labelledby="decisions-title">
         <h3 id="decisions-title" className="font-semibold">Twelve project decisions</h3>
         <p className="text-sm text-soft">The first three matter most. A decision that is only partly answered counts as Unclear.</p>
@@ -46,6 +66,7 @@ export default function ReviewPanel({ analysis }) {
       </section>
       <section aria-labelledby="findings-title">
         <h3 id="findings-title" className="font-semibold">Findings and evidence</h3>
+        <p className="text-sm text-soft">Select a finding to highlight the client’s exact words in the request.</p>
         <div role="group" aria-label="Filter findings by status" className="mt-2 flex flex-wrap gap-2">
           {FILTERS.map((f) => (
             <button key={f} type="button" aria-pressed={filter === f} onClick={() => setFilter(f)} className={`min-h-9 rounded-md border px-3 text-sm font-medium ${filter === f ? 'border-brand bg-brand text-white' : 'border-line bg-white hover:border-soft'}`}>
@@ -58,11 +79,12 @@ export default function ReviewPanel({ analysis }) {
           {groups.map(({ slot, items }) => (
             <div key={slot}>
               <h3 className="mb-2 text-sm font-semibold text-soft">{LABELS[slot]}</h3>
-              <ul className="space-y-2">{items.map((f) => <FindingCard key={f.id} finding={f} />)}</ul>
+              <ul className="space-y-2">{items.map((f) => <FindingCard key={f.id} finding={f} stale={stale} active={!stale && trace === f.id} onTrace={() => dispatch({ type: 'trace', id: f.id })} />)}</ul>
             </div>
           ))}
         </div>
       </section>
+      <NextStep onClick={onQuestions}>Next: {questions.length ? `${questions.length} ${questions.length === 1 ? 'question' : 'questions'} to ask` : 'questions'}</NextStep>
     </div>
   );
 }

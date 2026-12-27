@@ -56,6 +56,19 @@ export function extractContent(ctx: Context, gaps: Gap[]): Candidate[] {
         out.push(makeCandidate(ctx, { slot: 'content', kind: 'provider', status: why ? 'unclear' : 'confirmed', name: `Content: ${label}`, start, end, value: `${label.charAt(0).toUpperCase()}${label.slice(1)}: provided by ${who === 'you' ? 'the project team' : 'the client'} (“${ctx.text.slice(start, end)}”)`, explanation: why + extra, hits: all }));
       }
     }
+    // "I'll write the text and send images by Monday": the same person does both.
+    const promise = out.find((c) => c.start >= s.start && c.end <= s.end && /provided by the client/.test(c.value));
+    if (promise) {
+      const m = new RegExp(`^[^.;!?]{0,20}?\\band\\s+(?:also\\s+|will\\s+)?(${SENDS}\\b[^,.;!?]{0,30}?\\b(${LIST})${WHEN})`, 'i').exec(ctx.norm.slice(promise.end, s.end));
+      if (m) {
+        const start = promise.end + m[0].length - m[1]!.length;
+        const end = start + m[1]!.trimEnd().length;
+        const hits = hitsIn(ctx, start, end, VAGUE_WHEN);
+        const label = m[2]!.toLowerCase();
+        const open = hits.length > 0 || /\bby (?:mon|tues|wednes|thurs|fri|satur|sun)day\b/i.test(m[1]!);
+        out.push(makeCandidate(ctx, { slot: 'content', kind: 'provider', status: open ? 'unclear' : 'confirmed', name: `Content: ${label}`, start, end, value: `${label.charAt(0).toUpperCase()}${label.slice(1)}: provided by the client (“${ctx.text.slice(start, end)}”)`, explanation: open ? 'It is promised, but no exact date is given.' : '', hits }));
+      }
+    }
     if (!out.some((c) => c.start >= s.start && c.end <= s.end)) {
       const m = /\b(?:content|copywriting|photography|(?:website |page )text)\b(?! management)/i.exec(s.text);
       if (m) {
@@ -114,6 +127,13 @@ function partyFor(s: Sentence, position: number): { party: Party; start: number;
   return { party: isTheirs ? 'client' : null, start, end, lacks };
 }
 
+/** "We have no hosting yet" states a gap. Only "no hosting needed" refuses it. */
+function isRefusal(ctx: Context, from: number, itemStart: number, itemEnd: number): boolean {
+  const words = ctx.norm.slice(from, itemStart);
+  if (/\b(?:need|want|require|add|include|looking|interested|avoid|exclud\w+|instead|rather|skip)\b/i.test(words)) return true;
+  return /^[^,;.!?]{0,15}\b(?:needed|required|necessary|wanted)\b/i.test(ctx.norm.slice(itemEnd, itemEnd + 40)) || from === itemStart;
+}
+
 export function extractHosting(ctx: Context, gaps: Gap[]): Candidate[] {
   const out: Candidate[] = [];
   const items = [
@@ -126,6 +146,10 @@ export function extractHosting(ctx: Context, gaps: Gap[]): Candidate[] {
         const start = s.start + m.index;
         const { party, start: a, end: b, lacks } = partyFor(s, start);
         const reading = read(ctx, s, start);
+        if (reading.kind === 'excluded' && !isRefusal(ctx, reading.start, start, start + m[0].length)) {
+          out.push(makeCandidate(ctx, { slot: 'hosting', kind: name.toLowerCase(), status: 'unclear', name, start: reading.start, end: start + m[0].length, explanation: 'The client does not have this yet, and who arranges it is not stated.' }));
+          continue;
+        }
         if (reading.kind === 'excluded') {
           out.push(makeCandidate(ctx, { slot: 'hosting', kind: name.toLowerCase(), status: 'confirmed', name: `No ${name.toLowerCase()} needed`, start: reading.start, end: Math.max(reading.end ?? 0, start + m[0].length) }));
           continue;
@@ -162,6 +186,10 @@ export function extractMaintenance(ctx: Context): Candidate[] {
     const duration = /\b(?:\d+|one|two|three|six|twelve)[\s-]*(?:days?|weeks?|months?|years?)\b|\b(?:monthly|yearly|annual)\b/i.exec(s.text);
     const from = Math.min(a, start, duration ? s.start + duration.index : start);
     const to = Math.max(b, start + m[0].length);
+    if (reading.kind === 'excluded' && /\bhave\b/i.test(ctx.norm.slice(s.start, start)) && !isRefusal(ctx, reading.start, start, start + m[0].length)) {
+      out.push(makeCandidate(ctx, { slot: 'maintenance', kind: 'support', status: 'unclear', name: 'After-launch maintenance', start: reading.start, end: start + m[0].length, explanation: 'The client does not have this yet, and who provides it is not stated.' }));
+      continue;
+    }
     if (reading.kind === 'excluded') {
       out.push(makeCandidate(ctx, { slot: 'maintenance', kind: 'support', status: 'confirmed', name: 'No maintenance needed', start: reading.start, end: start + m[0].length }));
       continue;
@@ -210,9 +238,12 @@ export function extractAcceptance(ctx: Context, gaps: Gap[]): Candidate[] {
       const why = soft.length ? `“${soft[0]!.quote}” leaves the condition open.` : loose ? `“${loose[0]}” is a matter of opinion and cannot be checked.` : '';
       out.push(makeCandidate(ctx, { slot: 'acceptance', kind: 'criteria', status: why ? 'unclear' : 'confirmed', name: 'Acceptance criteria', start, end, explanation: why, hits: soft }));
     }
+    const gives = /\b((?:we|i|(?:my|our|the) (?:\w+ ){0,2}?[\w-]+|[A-Z]\w+(?: [A-Z]\w+)?)\s+(?:(?:will|must|has to|have to)\s+)?(?:gives?|grants?) (?:us |you )?(?:the |a |final )*(?:approval|sign[- ]?off))\b(?!\s+(?:to|for|of)\b)([^.;!?]*)/i.exec(s.text)
+      ?? /\b((?:the|our|my) (?:\w+ ){0,2}?[\w-]+(?:, ?[A-Z]\w+(?: [A-Z]\w+)?,)?\s+(?:will|must|has to|have to|needs to|should)\s+(?:also\s+|finally\s+)?(?:approve|sign off))\b([^.;!?]*)/i.exec(s.text);
     const approver = /\b((?:we|i|my \w+(?: [A-Z]\w+)?|our \w+(?: [A-Z]\w+)?|[A-Z]\w+(?: [A-Z]\w+)?)(?:'ll| will| must| has to| have to| needs? to| should)\s+(?:also\s+|finally\s+)?(?:approve|sign off|give (?:the )?(?:final )?approval|review and approve))\b([^.;!?]*)/.exec(s.text)
       ?? /\b((?:we|i|my \w+|our \w+|the \w+)(?:'ll| will| must| has to| have to| needs? to| should)\s+(?:also\s+)?(?:approve|sign off))\b([^.;!?]*)/i.exec(s.text)
-      ?? /\b((?:final )?(?:approval|sign[- ]?off) (?:by|from|will be (?:by|from|given by)|is with) (?:me|us|(?:my|our|the) \w+|[A-Z]\w+))\b([^.;!?]*)/i.exec(s.text);
+      ?? /\b((?:final )?(?:approval|sign[- ]?off) (?:by|from|will be (?:by|from|given by)|is with) (?:me|us|(?:my|our|the) \w+|[A-Z]\w+))\b([^.;!?]*)/i.exec(s.text)
+      ?? gives;
     if (approver && !APP_OBJECT.test(approver[2]!) && !criteria) {
       const start = s.start + approver.index;
       const end = start + approver[0].trimEnd().length;

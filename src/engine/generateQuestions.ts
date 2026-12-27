@@ -1,5 +1,6 @@
 import { FEATURE_UNCLEAR, MISSING_QUESTIONS, PAGES_UNCLEAR, UNCLEAR_QUESTIONS } from '../data/questionBank';
-import type { EvidenceFinding, Finding, Question } from './types';
+import { HOSTED_ONLY, IMPACT, NOT_HOSTED } from '../data/impact';
+import type { EvidenceFinding, Finding, Impact, ImpactLevel, Question } from './types';
 
 const tidy = (quote: string) => quote.replace(/\s+/g, ' ').replace(/[.,;:!?]+$/, '');
 const quoteList = (findings: EvidenceFinding[]) => {
@@ -7,12 +8,37 @@ const quoteList = (findings: EvidenceFinding[]) => {
   return quotes.length < 2 ? quotes.join('') : `${quotes.slice(0, -1).join(', ')} and ${quotes.at(-1)}`;
 };
 
-/**
- * Basic question list, in decision-slot order. It is not ranked by impact:
- * that is a Round 3 commitment.
- */
+type Draft = Pick<Question, 'slot' | 'reason' | 'text' | 'findingIds'>;
+
+const total = (i: Impact) => i.scope + i.deadline + i.cost;
+const levelOf = (i: Impact): ImpactLevel => (total(i) >= 7 ? 'high' : total(i) >= 4 ? 'medium' : 'low');
+
+function explainImpact(i: Impact): string {
+  const top = Math.max(i.scope, i.deadline, i.cost);
+  const parts = (['scope', 'deadline', 'cost'] as const).filter((k) => i[k] >= Math.max(1, Math.min(top, 2)));
+  return `Affects ${parts.length < 2 ? parts.join('') : `${parts.slice(0, -1).join(', ')} and ${parts.at(-1)}`}`;
+}
+
+/** Orders questions by their combined effect on scope, deadline and cost. */
+function rank(drafts: Draft[], findings: Finding[]): Question[] {
+  const deliverables = findings.filter((f) => f.slot === 'deliverables' && f.status !== 'missing' && f.kind !== 'pages');
+  const nothingToHost = deliverables.length > 0 && deliverables.every((f) => NOT_HOSTED.includes(f.name));
+  return drafts
+    .map((q) => {
+      const kind = findings.find((f) => f.id === q.findingIds[0])!.kind;
+      const minor = nothingToHost && HOSTED_ONLY.includes(q.slot);
+      const impact = minor ? { scope: 0, deadline: 0, cost: 1 } : IMPACT[`${q.slot}.${kind}`] ?? IMPACT[q.slot]!;
+      return { ...q, impact, level: levelOf(impact), why: minor ? 'Rarely needed for this kind of work' : explainImpact(impact), include: !minor };
+    })
+    // At equal impact, a point never mentioned comes before one half answered.
+    // The sort is stable, so remaining ties keep decision order.
+    .sort((a, b) => total(b.impact) - total(a.impact) || Number(b.reason === 'missing') - Number(a.reason === 'missing'))
+    .map((q, i) => ({ ...q, id: `q${i + 1}` }));
+}
+
+/** One question for each gap, most important first. */
 export function generateQuestions(findings: Finding[]): Question[] {
-  const questions: Omit<Question, 'id'>[] = [];
+  const questions: Draft[] = [];
   const slots = [...new Set(findings.map((f) => f.slot))];
   for (const slot of slots) {
     const own = findings.filter((f) => f.slot === slot);
@@ -36,9 +62,21 @@ export function generateQuestions(findings: Finding[]): Question[] {
       if (text) questions.push({ slot, reason: 'missing', text, findingIds: [f.id] });
     }
   }
-  return questions.map((q, i) => ({ ...q, id: `q${i + 1}` }));
+  return rank(questions, findings);
 }
 
-export function questionsToText(questions: Pick<Question, 'text'>[]): string {
-  return ['QUESTIONS FOR THE CLIENT', '', ...questions.map((q, i) => `${i + 1}. ${q.text.trim()}`)].join('\n');
+/** One message, ready to send. Questions left out or emptied are skipped. */
+export function questionsToText(questions: Pick<Question, 'text' | 'include'>[]): string {
+  const chosen = questions.filter((q) => q.include && q.text.trim());
+  if (!chosen.length) return '';
+  const one = chosen.length === 1;
+  return [
+    'Hi,',
+    '',
+    `Thank you for your message. Before we start, could you please help with ${one ? 'this point' : 'these points? The most important ones come first'}${one ? '?' : '.'}`,
+    '',
+    ...chosen.map((q, i) => `${i + 1}. ${q.text.trim()}`),
+    '',
+    'Thank you!',
+  ].join('\n');
 }

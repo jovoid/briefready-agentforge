@@ -7,7 +7,7 @@
  *   npm run e2e                          (local preview)
  *   npm run e2e -- https://example.app   (any deployed copy)
  *
- * Add --screenshots to refresh docs/screenshots.
+ * Add --screenshots to refresh docs/screenshots/round3.
  */
 import { spawn } from 'node:child_process';
 import { existsSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
@@ -109,7 +109,7 @@ const clipboard = () => evaluate('navigator.clipboard.readText()').then((t) => t
 const shot = async (name, full = false) => {
   if (!screenshots) return;
   const { data } = await send('Page.captureScreenshot', { format: 'png', captureBeyondViewport: full });
-  writeFileSync(new URL(`../docs/screenshots/${name}.png`, import.meta.url), Buffer.from(data, 'base64'));
+  writeFileSync(new URL(`../docs/screenshots/round3/${name}.png`, import.meta.url), Buffer.from(data, 'base64'));
 };
 
 const REQUEST = 'We run a bakery in Pune and need a modern website. Keep it simple and clean. It should show our menu and have a contact form. Online ordering if possible. Need it ASAP, definitely before 15 January. I will send photos later. Budget around 30k.';
@@ -160,6 +160,34 @@ try {
     expect(shown.length >= 11, `Only ${shown.length} quotations shown.`);
     for (const [quote, a, b] of shown) expect(REQUEST.slice(a, b) === quote, `“${quote}” does not match.`);
   });
+  await step('Selecting a finding highlights its exact words in the request', async () => {
+    const ids = await evaluate(`[...document.querySelectorAll('blockquote')].map((b) => b.parentElement.querySelector('button').id)`);
+    for (const id of ids) {
+      await click(q(`#${id}`));
+      await until(`${q(`#${id}`)}.getAttribute('aria-pressed') === 'true'`, `highlight for ${id}`);
+      const r = await evaluate(`(() => { const m = document.querySelector('mark'), layer = m.parentElement, box = ${q('#request')}; return { mark: m.textContent, quote: ${q(`#${id}`)}.parentElement.querySelector('blockquote p').textContent.slice(1, -1), text: layer.textContent, aligned: layer.clientWidth === box.clientWidth && Math.abs(layer.scrollHeight - box.scrollHeight) <= 1 && layer.scrollTop === box.scrollTop }; })()`);
+      expect(r.mark === r.quote, `“${r.mark}” is marked for “${r.quote}”.`);
+      expect(r.text === `${REQUEST}\n` && r.aligned, 'The highlight is not aligned with the request.');
+    }
+    await shot('trace');
+    await click(q('[aria-label="Remove highlight"]'));
+    await until(`!${q('mark')}`, 'highlight removed');
+  });
+  await step('A phrase far down a long request is scrolled into view', async () => {
+    const long = `${'Hello there, this is some background about us.\n'.repeat(120)}We need a website with a contact form.`;
+    await type(q('#request'), long);
+    expect(await evaluate(`[...document.querySelectorAll('[id^=trace-]')].every((b) => b.disabled)`), 'Findings can be traced in text they do not describe.');
+    await click(byText('Analyse'));
+    await until(`document.body.textContent.includes('Contact form') && !${q('[id^=trace-]')}.disabled`, 'new findings');
+    await click(q('[id^=trace-]'));
+    await until(`Boolean(${q('mark')})`, 'highlight');
+    const seen = await evaluate(`(() => { const m = document.querySelector('mark').getBoundingClientRect(), b = ${q('#request')}.getBoundingClientRect(); return m.top >= b.top && m.bottom <= b.bottom && ${q('#request')}.scrollTop > 0; })()`);
+    expect(seen, 'The highlighted phrase is out of view.');
+    await type(q('#request'), REQUEST);
+    expect(!(await evaluate(`Boolean(${q('mark')})`)), 'An old highlight stayed after an edit.');
+    await click(byText('Analyse'));
+    await until(`document.body.textContent.includes('Menu display')`, 'findings');
+  });
   await step('Brief uses confirmed facts, can be edited, and copies', async () => {
     await tab('Brief');
     await shot('brief');
@@ -192,21 +220,42 @@ try {
     await shot('checklist');
     await click(`${rows}[1].querySelector('button')`);
     await until(`${rows}.length === ${before}`, 'removed item');
+    await click(byText('Undo'));
+    await until(`${rows}.length === ${before + 1}`, 'restored item');
+    await click(`${rows}[1].querySelector('button')`);
+    await until(`${rows}.length === ${before}`, 'removed item');
     await click(byText('Copy checklist'));
     await until(`${q('[role=tabpanel] [role=status]')}.textContent.includes('Copied')`, 'copy feedback');
     const copied = await clipboard();
     expect(copied === 'DELIVERABLES CHECKLIST\n\n[x] Website\n[ ] Edited item\n[ ] Contact form\n[ ] Other features: To be confirmed\n[ ] Added item', `Copied: ${copied}`);
   });
-  await step('Questions can be edited and copied', async () => {
+  await step('Questions are ranked, edited, left out and copied as one message', async () => {
     await tab('Questions');
     await shot('questions');
-    const count = await evaluate(`document.querySelectorAll('[role=tabpanel] textarea').length`);
-    expect(count >= 8, `${count} questions`);
+    const levels = await evaluate(`[...document.querySelectorAll('[data-level]')].map((e) => ['high', 'medium', 'low'].indexOf(e.dataset.level))`);
+    expect(levels.length >= 8 && levels[0] === 0 && levels.every((l, i) => !i || l >= levels[i - 1]), `Order: ${levels}`);
     await type(q('[role=tabpanel] textarea'), 'Edited question?');
-    await click(byText('Copy questions'));
-    await until(`${q('[role=tabpanel] [role=status]')}.textContent.includes('Copied')`, 'copy feedback');
+    await click(`document.querySelectorAll('[role=tabpanel] input[type=checkbox]')[1]`);
+    await until(`!document.querySelectorAll('[role=tabpanel] input[type=checkbox]')[1].checked`, 'question left out');
+    const left = await evaluate(`document.querySelectorAll('[role=tabpanel] textarea')[1].value`);
+    await click(byText('Copy as one message'));
+    await until(`[...document.querySelectorAll('[role=tabpanel] [role=status]')].some((e) => e.textContent.includes('Copied'))`, 'copy feedback');
     const copied = await clipboard();
-    expect(copied.startsWith('QUESTIONS FOR THE CLIENT\n\n1. Edited question?\n2. ') && copied.includes(`\n${count}. `), `Copied: ${copied}`);
+    expect(copied.startsWith('Hi,') && copied.includes('\n1. Edited question?\n2. ') && copied.includes(`\n${levels.length - 1}. `) && !copied.includes(left) && copied.endsWith('Thank you!'), `Copied: ${copied}`);
+  });
+  await step('A refresh keeps the request, every edit and the open tab', async () => {
+    const reload = async () => { await evaluate('window.__old = true'); await send('Page.reload'); await until(`!window.__old && Boolean(${q('#request')})`, 'reloaded page'); };
+    await reload();
+    expect((await evaluate(`${q('#request')}.value`)) === REQUEST, 'The request was lost.');
+    expect((await evaluate(`${q('[role=tab][aria-selected=true]')}.textContent`)) === 'Questions', 'The open tab was lost.');
+    expect(await evaluate(`${q('[role=tabpanel] textarea')}.value === 'Edited question?' && !document.querySelectorAll('[role=tabpanel] input[type=checkbox]')[1].checked`), 'A question edit was lost.');
+    await tab('Brief');
+    expect((await evaluate(`${q('#brief-title')}.value`)) === 'Edited title', 'The brief edit was lost.');
+    await tab('Checklist');
+    expect(await evaluate(`${q('[role=tabpanel] input[type=checkbox]')}.checked && [...document.querySelectorAll('[role=tabpanel] textarea')].map((t) => t.value).includes('Added item')`), 'A checklist edit was lost.');
+    await reload();
+    await reload();
+    expect(await evaluate(`${q('[role=tab][aria-selected=true]')}.textContent === 'Checklist' && document.querySelectorAll('[role=tabpanel] li').length > 0`), 'Repeated refreshes lost the checklist.');
   });
   await step('Edits survive changing tabs and editing the request', async () => {
     await type(q('#request'), 'Another request');
@@ -218,8 +267,8 @@ try {
   });
   await step('Copy failure is reported', async () => {
     await evaluate(`(() => { window.__w = navigator.clipboard.writeText; navigator.clipboard.writeText = () => Promise.reject(new Error('blocked')); document.execCommand = () => false; })()`);
-    await click(byText('Copy questions'));
-    await until(`${q('[role=tabpanel] [role=status]')}.textContent.includes('Copy failed')`, 'failure message');
+    await click(byText('Copy as one message'));
+    await until(`${q('[role=tabpanel]')}.textContent.includes('Copy failed')`, 'failure message');
     await evaluate(`(() => { navigator.clipboard.writeText = window.__w; delete document.execCommand; })()`);
   });
   await step('Re-analysis asks before replacing edits', async () => {
@@ -241,6 +290,33 @@ try {
       await tab(name);
       await until(`${q('[role=tabpanel]')}.textContent.includes('Nothing analysed yet')`, `empty ${name} tab`);
     }
+    expect((await evaluate('localStorage.length')) === 0, 'A saved copy remains after Clear All.');
+  });
+  await step('Damaged or blocked storage never breaks the page', async () => {
+    for (const bad of ['{', '{"request":7}', '{"request":"Need a website","analysed":"Need a website","brief":3}']) {
+      await evaluate(`(() => { localStorage.setItem('briefready:v1', ${JSON.stringify(bad)}); window.__old = true; })()`);
+      await send('Page.reload');
+      await until(`!window.__old && Boolean(${q('#request')})`, 'page with damaged storage');
+    }
+    await evaluate(`(() => { window.__set = Storage.prototype.setItem; Storage.prototype.setItem = () => { throw new Error('full'); }; })()`);
+    await type(q('#request'), 'Need a logo.');
+    await until(`document.body.textContent.includes('not letting BriefReady save')`, 'warning');
+    await evaluate(`(() => { Storage.prototype.setItem = window.__set; })()`);
+    await click(byText('Clear All'));
+  });
+  await step('Example, repeated clicks, unreadable and oversized text are handled', async () => {
+    await click(byText('Try an example'));
+    await until(`document.querySelectorAll('blockquote').length > 0`, 'example results');
+    const n = await evaluate(`document.querySelectorAll('blockquote').length`);
+    await click(byText('Analyse'));
+    await click(byText('Analyse'));
+    expect((await evaluate(`document.querySelectorAll('blockquote').length`)) === n, 'Analysing twice changed the results.');
+    for (const [text, message] of [['asdf', 'No project details were recognised'], ['मुझे वेबसाइट चाहिए', 'does not look like English'], ['x'.repeat(50001), 'too long']]) {
+      await type(q('#request'), text);
+      await click(byText('Analyse'));
+      await until(`document.body.textContent.includes(${JSON.stringify(message)})`, message);
+    }
+    await click(byText('Clear All'));
   });
   await step('A different request can be analysed after clearing', async () => {
     await type(q('#request'), 'Build a mobile app with push notifications by 1 March 2027.');
@@ -257,9 +333,9 @@ try {
   await step('Tabs work from the keyboard', async () => {
     await evaluate(`${q('[role=tab][aria-selected=true]')}.focus()`);
     await key('ArrowRight', 39);
-    expect((await evaluate('document.activeElement.textContent')) === 'Brief', 'Arrow key did not move the tab.');
+    expect((await evaluate('document.activeElement.textContent')) === 'Questions', 'Arrow key did not move the tab.');
     await key('End', 35);
-    expect((await evaluate(`${q('[role=tab][aria-selected=true]')}.textContent`)) === 'Questions', 'End key did not reach the last tab.');
+    expect((await evaluate(`${q('[role=tab][aria-selected=true]')}.textContent`)) === 'Checklist', 'End key did not reach the last tab.');
   });
   await step('Every control has an accessible name', async () => {
     for (const name of ['Review', 'Brief', 'Checklist', 'Questions']) {
@@ -284,6 +360,14 @@ try {
       expect(stacked === width < 1024, `Unexpected panel arrangement at ${width}px`);
       if (width === 375) {
         await tab('Review');
+        await click(q('[id^=trace-]'));
+        await until(`document.activeElement.textContent.includes('Back to finding')`, 'focus on the way back');
+        const inView = `(() => { const r = document.querySelector('mark').getBoundingClientRect(); return r.top >= 0 && r.bottom <= innerHeight; })()`;
+        await until(inView, 'highlight in view on a phone');
+        await shot('phone-trace');
+        await click(byText('Back to finding'));
+        await until(`document.activeElement.id.startsWith('trace-')`, 'return to the finding');
+        await click(q('[aria-label="Remove highlight"]'));
         await evaluate('window.scrollTo(0, document.querySelectorAll("main > section")[1].offsetTop - 8)');
         await shot('phone');
       }

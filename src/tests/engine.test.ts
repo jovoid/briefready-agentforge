@@ -268,7 +268,10 @@ describe('generated outputs', () => {
   it('asks nothing when all twelve decisions are settled', () => expect(analyse(SAMPLES[2]!.text).questions).toEqual([]));
   it('formats text for copying', () => {
     expect(checklistToText([{ text: 'Website', done: true }, { text: 'Logo', done: false }])).toBe('DELIVERABLES CHECKLIST\n\n[x] Website\n[ ] Logo');
-    expect(questionsToText([{ text: 'When?' }, { text: 'Who?' }])).toBe('QUESTIONS FOR THE CLIENT\n\n1. When?\n2. Who?');
+    expect(questionsToText([{ text: 'When?', include: true }, { text: 'Skipped?', include: false }, { text: '  ', include: true }, { text: 'Who?', include: true }]))
+      .toBe('Hi,\n\nThank you for your message. Before we start, could you please help with these points? The most important ones come first.\n\n1. When?\n2. Who?\n\nThank you!');
+    expect(questionsToText([{ text: 'When?', include: true }])).toContain('help with this point?\n\n1. When?');
+    expect(questionsToText([{ text: 'When?', include: false }])).toBe('');
   });
 });
 
