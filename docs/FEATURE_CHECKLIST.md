@@ -43,7 +43,7 @@ Checked on 27 December 2026 against the production build, served locally, and th
 
 | Item | State |
 |---|---|
-| Real client requests | Not collected; first item on the roadmap |
+| Real client requests | Not collected, because clients' messages were private; first item on the roadmap |
 | User feedback and prototype testing | Not done |
 | Screen-reader testing with a person | Not done |
 | Firefox and Safari | Not tested |

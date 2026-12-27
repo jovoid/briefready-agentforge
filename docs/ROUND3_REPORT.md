@@ -40,7 +40,7 @@ It runs entirely in the browser, with no login, server or AI service.
 
 **3. Reliability testing and autosave.** We wrote 20 new, varied requests and labelled the correct answers before changing the engine. Section 6 gives the results. The request, results, edits, ticks and open tab now survive a refresh. Clear All deletes the saved copy.
 
-**What we did not do.** Our Round 2 report said that collecting real client requests remained. We did not collect any. All test requests are made up, so our results do not show how the tool performs on real client messages. This is the first item on our roadmap.
+**What we did not do.** Our Round 2 report said that collecting real client requests remained. We did not collect any, because clients' messages were private. All test requests are made up, so our results do not show how the tool performs on real client messages. This is the first item on our roadmap.
 
 ## 3. Other work completed after Round 2
 
