@@ -3,9 +3,10 @@ import { createElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import ChecklistEditor from '../components/ChecklistEditor.jsx';
 import QuestionsPanel from '../components/QuestionsPanel.jsx';
+import RequestInput from '../components/RequestInput.jsx';
 import ReviewPanel from '../components/ReviewPanel.jsx';
 import { EXAMPLE_REQUEST } from '../data/example.js';
-import { initialState, reducer } from '../state/appState.js';
+import { initialState, isStale, reducer } from '../state/appState.js';
 import { copyText } from '../state/copyText.js';
 
 const run = (actions, from = initialState) => actions.reduce(reducer, from);
@@ -48,6 +49,61 @@ describe('application state', () => {
     expect(s.brief.find((b) => b.id === 'title').value).toBe('Logo');
     expect(s.checklist.map((c) => c.text)).not.toContain('Contact form');
     expect(s.edited).toBe(false);
+  });
+});
+
+describe('click-to-trace', () => {
+  const REPEATED = 'We run a modern art gallery. We need a modern website.';
+  const at = (text) => run([{ type: 'request', text }, { type: 'analyse' }]);
+  const state = at(REPEATED);
+  const style = state.analysis.findings.find((f) => f.name === 'Style: modern');
+  const website = state.analysis.findings.find((f) => f.name === 'Website');
+  const traced = reducer(state, { type: 'trace', id: style.id });
+  const requestBox = (s) => renderToStaticMarkup(createElement(RequestInput, { state: s, dispatch() {}, inputRef: { current: null } }));
+  const review = (s) => renderToStaticMarkup(createElement(ReviewPanel, { analysis: s.analysis, trace: s.trace, stale: isStale(s), dispatch() {} }));
+
+  it('selects a finding by its exact position, not by its first match', () => {
+    expect(traced.trace).toEqual({ id: style.id, status: 'unclear', label: 'Style: modern', start: 39, end: 45 });
+    expect(REPEATED.indexOf('modern')).toBe(9);
+    expect(traced.request).toBe(REPEATED);
+  });
+  it('switches between findings, and selecting one twice turns it off', () => {
+    expect(reducer(traced, { type: 'trace', id: website.id }).trace.id).toBe(website.id);
+    expect(reducer(traced, { type: 'trace', id: style.id }).trace).toBeNull();
+    expect(reducer(traced, { type: 'clearTrace' })).toEqual(state);
+  });
+  it('is cleared by editing, analysing again and Clear All, but not by other edits', () => {
+    for (const action of [{ type: 'request', text: `${REPEATED} Thanks` }, { type: 'analyse' }, { type: 'clear' }]) expect(reducer(traced, action).trace, action.type).toBeNull();
+    expect(reducer(traced, { type: 'editBrief', id: 'title', value: 'X' }).trace).toEqual(traced.trace);
+  });
+  it('ignores Missing, unknown and outdated findings', () => {
+    const missing = state.analysis.findings.find((f) => f.status === 'missing');
+    for (const id of [missing.id, 'f999']) expect(reducer(state, { type: 'trace', id })).toBe(state);
+    const edited = reducer(state, { type: 'request', text: `Hi. ${REPEATED}` });
+    expect(isStale(edited)).toBe(true);
+    expect(reducer(edited, { type: 'trace', id: style.id })).toBe(edited);
+    expect(reducer(initialState, { type: 'trace', id: 'f1' })).toBe(initialState);
+  });
+  it('marks the exact words and keeps the rest of the text unchanged', () => {
+    const html = requestBox(traced);
+    expect(html).toContain('We run a modern art gallery. We need a <mark class="trace-mark trace-unclear">modern</mark> website.');
+    expect(html).toContain('<textarea id="request" hidden=""');
+    expect(html.replace(/<!-- -->/g, '')).toContain('(chars 39–45)');
+    expect(requestBox(state)).not.toMatch(/<mark|hidden=""/);
+  });
+  it('escapes markup and keeps line breaks and spacing', () => {
+    const s = at('<b>Hi</b>\n\n  We need   a website.');
+    const html = requestBox(reducer(s, { type: 'trace', id: s.analysis.findings.find((f) => f.name === 'Website').id }));
+    expect(html).toContain('&lt;b&gt;Hi&lt;/b&gt;\n\n  We <mark class="trace-mark trace-confirmed">need   a website</mark>.');
+  });
+  it('offers a trace on every quoted finding, and on none once the text changes', () => {
+    const buttons = (html) => (html.match(/aria-pressed="(?:true|false)" aria-label="Trace in request: /g) ?? []).length;
+    const quoted = state.analysis.findings.filter((f) => f.status !== 'missing').length;
+    expect(buttons(review(state))).toBe(quoted);
+    expect(review(traced).match(/Showing in request/g)).toHaveLength(1);
+    const html = review(reducer(traced, { type: 'request', text: 'Changed' }));
+    expect(buttons(html)).toBe(0);
+    expect(html).toContain('Text changed — analyse again to trace quotes');
   });
 });
 

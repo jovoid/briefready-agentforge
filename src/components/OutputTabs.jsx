@@ -4,6 +4,7 @@ import BriefEditor from './BriefEditor.jsx';
 import ChecklistEditor from './ChecklistEditor.jsx';
 import QuestionsPanel from './QuestionsPanel.jsx';
 import ReviewPanel from './ReviewPanel.jsx';
+import { isStale } from '../state/appState.js';
 
 const TABS = [['review', 'Review'], ['brief', 'Brief'], ['checklist', 'Checklist'], ['questions', 'Questions']];
 
@@ -44,7 +45,7 @@ export default function OutputTabs({ state, dispatch, tab, setTab, panelRef }) {
             <p className="font-semibold">Nothing analysed yet</p>
             <p className="max-w-sm text-soft">{EMPTY[tab]}</p>
           </div>
-        ) : tab === 'review' ? <ReviewPanel analysis={analysis} />
+        ) : tab === 'review' ? <ReviewPanel analysis={analysis} trace={state.trace} stale={isStale(state)} dispatch={dispatch} />
           : tab === 'brief' ? <BriefEditor brief={state.brief} dispatch={dispatch} />
           : tab === 'checklist' ? <ChecklistEditor checklist={state.checklist} dispatch={dispatch} />
           : <QuestionsPanel questions={state.questions} coverage={analysis.coverage} dispatch={dispatch} />}

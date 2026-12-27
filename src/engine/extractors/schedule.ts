@@ -8,7 +8,9 @@ const DAY = '\\d{1,2}(?:st|nd|rd|th)?';
 const YEAR = '(?:,?\\s+(?:in\\s+)?(\\d{4})\\b)?';
 const WEEKDAY = '(?:mon|tues?|wed(?:nes)?|thu(?:rs)?|fri|sat(?:ur)?|sun)(?:day)?';
 
-interface FoundDate { start: number; end: number; key: string; doubt: string; note: string }
+/** `key` is the day and month; `year` is set only when the client wrote one. */
+interface FoundDate { start: number; end: number; key: string; year?: string; doubt: string; note: string }
+interface FirmDate { candidate: Candidate; key: string; year?: string; clause: string }
 
 const DATE_PATTERNS: Array<{ regex: RegExp; make: (m: RegExpMatchArray) => Omit<FoundDate, 'start' | 'end'> }> = [
   { regex: new RegExp(`\\b${DAY}\\s*(?:or|to|and|-|–|/)\\s*${DAY}\\s+(?:of\\s+)?${MONTH}\\b${YEAR}`, 'gi'), make: (m) => ({ key: m[0], doubt: 'A range or choice of dates is given, not one final date.', note: '' }) },
@@ -39,6 +41,7 @@ function dayMonth(day: string, month: string, year: string | undefined): Omit<Fo
   const valid = index >= 0 && d >= 1 && d <= last;
   return {
     key: `${d}-${index}`,
+    year,
     doubt: valid ? '' : 'This is not a valid calendar date.',
     note: year ? '' : 'The year is not stated.',
   };
@@ -56,6 +59,8 @@ const NOT_PROJECT = /\b(?:meet(?:ing)?|call|talk|discuss|speak|catch up|chat|vis
 const CONTENT_PROMISE = /\b(?:send|share|provide|give|supply|upload|email)\b[^.;]*\b(?:photos?|pictures?|images?|text|content|copy|logo|videos?|menu|material|details)\b/i;
 const MILESTONE = /\b(?:draft|mock-?ups?|wireframes?|prototype|first version|beta|demo|sample|milestone)\b/i;
 const FINAL = /\b(?:final|launch\w*|live|deadline|complete\w*|finished)\b/i;
+/** Loosens a date, where "ASAP" only adds pressure to it. */
+const FLEXIBLE = /^(?:flexible|no rush|no hurry)$/i;
 const LEAD = /(?:\b(?:definitely|absolutely|strictly|the|final|latest|at the latest|no later than|deadline|due|date|is|launch(?:es|ing)?|go(?:es|ing)?[- ]live|delivery|ready|needed|need it|it|by|before|on|until|till)\b[\s:]*)+$/i;
 
 /** Background or unrelated time talk, not the project schedule. */
@@ -72,7 +77,7 @@ function isOtherSchedule(s: Sentence, start: number, end: number): boolean {
 
 export function extractDeadlines(ctx: Context): Candidate[] {
   const out: Candidate[] = [];
-  const firm: Array<{ candidate: Candidate; key: string; clause: string }> = [];
+  const firm: FirmDate[] = [];
   for (const s of ctx.sentences) {
     const dates: FoundDate[] = [];
     for (const { regex, make } of DATE_PATTERNS) {
@@ -96,7 +101,7 @@ export function extractDeadlines(ctx: Context): Candidate[] {
       const name = milestone ? 'Milestone date' : 'Deadline';
       const kind = milestone ? 'milestone' : 'date';
       const reading = read(ctx, s, d.start);
-      const flexible = hitsIn(ctx, s.start, s.end, ['time']).filter((h) => /^(?:flexible|no rush|no hurry)$/i.test(h.quote));
+      const flexible = hitsIn(ctx, s.start, s.end, ['time']).filter((h) => FLEXIBLE.test(h.quote));
       const hits = reading.kind === 'unclear' ? reading.hits : [...hitsIn(ctx, start - 12, d.start, ['quantity']), ...flexible];
       const isDue = DUE.test(local) || DUE.test(s.text.slice(0, d.start - s.start)) || s.text.length < 40 && !/\b(?:is|are|was)\b/i.test(s.text);
       const notDue = /\bnot\s+(?:before|until|by)\b/i.test(before) || /\b(?:event|wedding|conference|exhibition|festival|anniversary|birthday|opening|inauguration)\b[^.]*\b(?:is|on)\b/i.test(before) && !/\b(?:by|before)\s+(?:the\s+)?$/i.test(before);
@@ -110,18 +115,18 @@ export function extractDeadlines(ctx: Context): Candidate[] {
         const yearless = kind === 'date' && Boolean(d.note);
         const candidate = makeCandidate(ctx, { slot: 'deadline', kind: yearless ? 'yearless' : kind, status: yearless ? 'unclear' : 'confirmed', name, start, end: d.end, value, explanation: d.note });
         out.push(candidate);
-        if (kind === 'date') firm.push({ candidate, key: d.key, clause: local });
+        if (kind === 'date') firm.push({ candidate, key: d.key, year: d.year, clause: local });
       }
     }
     const used = dates.map((d) => [d.start, d.end] as [number, number]);
-    const addPartial = (start: number, end: number, why: string, name = 'Deadline') => {
+    const addPartial = (start: number, end: number, why: string, name = 'Deadline', kind = 'partial') => {
       if (used.some(([a, b]) => start < b && a < end) || isOtherSchedule(s, start, end)) return;
       used.push([start, end]);
       const reading = read(ctx, s, start);
       if (reading.kind === 'background') return;
       const hits = [...(reading.kind === 'unclear' ? reading.hits : []), ...hitsIn(ctx, start, end, ['time', 'relativeDate'])];
       const [a, b] = unionSpan(start, end, reading.kind === 'unclear' ? reading.hits : [], s);
-      out.push(makeCandidate(ctx, { slot: 'deadline', kind: name === 'Deadline' ? 'partial' : 'urgency', status: 'unclear', name, start: a, end: b, explanation: why, hits }));
+      out.push(makeCandidate(ctx, { slot: 'deadline', kind, status: 'unclear', name, start: a, end: b, explanation: why, hits }));
     };
     for (const { regex, why } of PARTIAL_DATES) for (const m of s.text.matchAll(regex)) addPartial(s.start + m.index, s.start + m.index + m[0].length, why);
     for (const h of hitsIn(ctx, s.start, s.end, ['relativeDate'])) {
@@ -130,7 +135,8 @@ export function extractDeadlines(ctx: Context): Candidate[] {
     }
     for (const h of hitsIn(ctx, s.start, s.end, ['time'])) {
       if (/\bbudget|price\b/i.test(clauseAt(s, h.start).text)) continue;
-      addPartial(h.start, h.end, `“${h.quote}” gives no date or duration.`, 'Urgency or timing');
+      if (FLEXIBLE.test(h.quote)) addPartial(h.start, h.end, `“${h.quote}” means the timing is not firm.`, 'Flexible timing');
+      else addPartial(h.start, h.end, `“${h.quote}” gives no date or duration.`, 'Urgency or timing', 'urgency');
     }
     // "Deadline: TBD", "not sure about the deadline"
     for (const m of s.text.matchAll(/\b(?:deadline|timeline|launch date|delivery date)\b/gi)) {
@@ -168,10 +174,15 @@ function settleYearless(all: Candidate[]): Candidate[] {
 }
 
 /** Two different firm deadlines cannot both be right unless one is final. */
-function settleConflicts(firm: Array<{ candidate: Candidate; key: string; clause: string }>): void {
-  if (new Set(firm.map((f) => f.key)).size < 2) return;
+function settleConflicts(firm: FirmDate[]): void {
+  // A date without a year matches the same day elsewhere, if only one year is given for it.
+  const dateOf = (f: FirmDate) => {
+    const years = new Set(firm.filter((o) => o.key === f.key && o.year).map((o) => o.year));
+    return `${f.key}-${f.year ?? (years.size === 1 ? [...years][0] : '')}`;
+  };
+  if (new Set(firm.map(dateOf)).size < 2) return;
   const finals = firm.filter((f) => FINAL.test(f.clause));
-  const settled = new Set(finals.map((f) => f.key)).size === 1;
+  const settled = new Set(finals.map(dateOf)).size === 1;
   for (const f of firm) {
     if (settled && finals.includes(f)) continue;
     f.candidate.status = 'unclear';

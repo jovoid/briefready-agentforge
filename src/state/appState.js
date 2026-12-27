@@ -12,24 +12,43 @@ export const initialState = {
   checklist: [],
   questions: [],
   edited: false,
+  /** The finding highlighted in the request: { id, status, label, start, end }. */
+  trace: null,
   nextId: 1,
 };
 
 const patch = (list, id, change) => list.map((item) => (item.id === id ? { ...item, ...change } : item));
 
+/** The request was edited after analysis, so stored positions no longer apply. */
+export const isStale = ({ analysis, request }) => Boolean(analysis) && request !== analysis.text;
+
+/** Selects a finding, or deselects it when it is already selected. */
+function toggleTrace(state, id) {
+  if (state.trace?.id === id) return { ...state, trace: null };
+  const finding = state.analysis?.findings.find((f) => f.id === id);
+  if (!finding || finding.status === 'missing' || isStale(state)) return state;
+  const { status, name, start, end, quote } = finding;
+  if (state.request.slice(start, end) !== quote) return state;
+  return { ...state, trace: { id, status, label: name, start, end } };
+}
+
 export function reducer(state, action) {
   switch (action.type) {
     case 'request':
-      return { ...state, request: action.text, error: '' };
+      return { ...state, request: action.text, error: '', trace: null };
     case 'analyse': {
       if (isEmptyRequest(state.request)) return { ...state, error: 'Paste a client request first. There is no text to analyse.' };
       try {
         const analysis = analyse(state.request);
-        return { ...state, error: '', analysis, brief: analysis.brief, checklist: analysis.checklist, questions: analysis.questions, edited: false };
+        return { ...state, error: '', analysis, brief: analysis.brief, checklist: analysis.checklist, questions: analysis.questions, edited: false, trace: null };
       } catch {
         return { ...state, error: 'This request could not be analysed. Your text is unchanged. Try removing unusual symbols, then analyse again.' };
       }
     }
+    case 'trace':
+      return toggleTrace(state, action.id);
+    case 'clearTrace':
+      return { ...state, trace: null };
     case 'clear':
       return initialState;
     case 'editBrief':

@@ -36,7 +36,10 @@ const position = (f: Candidate | Omit<MissingFinding, 'id'>) => (f.status === 'm
 /** One status for each of the twelve decisions, whatever the request says. */
 export function summariseSlots(findings: Finding[]): SlotSummary[] {
   return DECISION_SLOTS.map(({ id, label, tier }) => {
-    const own = findings.filter((f) => f.slot === id && !(id === 'deadline' && f.kind === 'milestone'));
+    const all = findings.filter((f) => f.slot === id && !(id === 'deadline' && f.kind === 'milestone'));
+    // A full date settles "ASAP". The finding stays listed, but leaves nothing open.
+    const dated = id === 'deadline' && all.some((f) => f.kind === 'date' && f.status === 'confirmed');
+    const own = dated ? all.filter((f) => f.kind !== 'urgency') : all;
     const confirmed = own.filter((f) => f.status === 'confirmed');
     const unclear = own.filter((f) => f.status === 'unclear');
     const missing = own.filter((f) => f.status === 'missing');

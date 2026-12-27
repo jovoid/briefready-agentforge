@@ -1,14 +1,14 @@
 import { useState } from 'react';
-import { Flag } from 'lucide-react';
+import { Eye, Flag, TextSearch } from 'lucide-react';
 import { DECISION_SLOTS } from '../data/dictionaries.ts';
 import StatusBadge, { STATUS } from './StatusBadge.jsx';
 
 const LABELS = { ...Object.fromEntries(DECISION_SLOTS.map((s) => [s.id, s.label])), context: 'Other points in the request' };
 const FILTERS = ['all', 'confirmed', 'unclear', 'missing'];
 
-function FindingCard({ finding }) {
+function FindingCard({ finding, traced, stale, onTrace }) {
   return (
-    <li className={`rounded-md border border-l-4 border-line bg-white px-4 py-3 ${STATUS[finding.status].edge}`}>
+    <li className={`relative rounded-md border border-l-4 border-line px-4 py-3 ${STATUS[finding.status].edge} ${traced ? 'bg-brand/5 ring-2 ring-brand' : 'bg-white'}`}>
       <div className="flex flex-wrap items-start justify-between gap-x-3 gap-y-1">
         <h4 className="min-w-0 font-semibold break-words">{finding.name}</h4>
         <StatusBadge status={finding.status} />
@@ -20,6 +20,14 @@ function FindingCard({ finding }) {
         </blockquote>
       )}
       {finding.explanation && <p className="mt-1.5 text-sm text-soft">{finding.explanation}</p>}
+      {finding.status === 'missing' ? (
+        <p className="mt-1.5 text-[13px] text-soft">No quote to trace.</p>
+      ) : !stale && (
+        <button type="button" id={`trace-${finding.id}`} aria-pressed={traced} aria-label={`Trace in request: ${finding.name}`} onClick={() => onTrace(finding.id)} className="card-button mt-1.5 inline-flex items-center gap-1.5 text-[13px] font-semibold text-brand">
+          {traced ? <Eye size={15} aria-hidden="true" /> : <TextSearch size={15} aria-hidden="true" />}
+          {traced ? 'Showing in request' : 'Trace in request'}
+        </button>
+      )}
     </li>
   );
 }
@@ -37,7 +45,7 @@ function DecisionList({ slots, className = '' }) {
   );
 }
 
-export default function ReviewPanel({ analysis }) {
+export default function ReviewPanel({ analysis, trace, stale, dispatch }) {
   const [filter, setFilter] = useState('all');
   const { findings, slots } = analysis;
   const count = (status) => (status === 'all' ? findings.length : findings.filter((f) => f.status === status).length);
@@ -68,12 +76,13 @@ export default function ReviewPanel({ analysis }) {
             </button>
           ))}
         </div>
+        {stale && <p className="mt-3 text-sm font-medium text-unclear">Text changed — analyse again to trace quotes</p>}
         {!groups.length && <p className="mt-4 text-soft">No {filter} findings in this request.</p>}
         <div className="mt-4 space-y-5">
           {groups.map(({ slot, items }) => (
             <div key={slot}>
               <h3 className="mb-2 text-sm font-semibold text-soft">{LABELS[slot]}</h3>
-              <ul className="space-y-2">{items.map((f) => <FindingCard key={f.id} finding={f} />)}</ul>
+              <ul className="space-y-2">{items.map((f) => <FindingCard key={f.id} finding={f} traced={trace?.id === f.id} stale={stale} onTrace={(id) => dispatch({ type: 'trace', id })} />)}</ul>
             </div>
           ))}
         </div>

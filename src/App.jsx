@@ -1,4 +1,4 @@
-import { useEffect, useReducer, useRef, useState } from 'react';
+import { useCallback, useEffect, useReducer, useRef, useState } from 'react';
 import Header from './components/Header.jsx';
 import OutputTabs from './components/OutputTabs.jsx';
 import RequestInput from './components/RequestInput.jsx';
@@ -9,12 +9,30 @@ export default function App() {
   const [tab, setTab] = useState('review');
   const input = useRef(null);
   const panel = useRef(null);
-  const { analysis } = state;
+  const { analysis, trace } = state;
 
   // On stacked layouts the results start below the fold, so bring them up.
   useEffect(() => {
     if (analysis && window.matchMedia('(max-width: 1023px)').matches) panel.current?.scrollIntoView({ block: 'start' });
   }, [analysis]);
+
+  /** Ends the highlight. Focus inside the closing view returns to its finding. */
+  const stopTracing = useCallback(() => {
+    if (!trace) return;
+    const focused = document.activeElement;
+    if (focused === document.body || focused.closest('#request-view')) (document.getElementById(`trace-${trace.id}`) ?? document.getElementById(`tab-${tab}`))?.focus();
+    dispatch({ type: 'clearTrace' });
+  }, [trace, tab]);
+
+  // Escape works from anywhere, except where it already cancels a question.
+  useEffect(() => {
+    if (!trace) return undefined;
+    const onKeyDown = (e) => {
+      if (e.key === 'Escape' && !e.isComposing && !e.target.closest?.('[role=alertdialog]')) stopTracing();
+    };
+    document.addEventListener('keydown', onKeyDown);
+    return () => document.removeEventListener('keydown', onKeyDown);
+  }, [trace, stopTracing]);
 
   const count = (status) => analysis.findings.filter((f) => f.status === status).length;
 
@@ -22,7 +40,7 @@ export default function App() {
     <>
       <Header />
       <main className="mx-auto grid max-w-[1440px] gap-4 p-4 sm:p-6 lg:grid-cols-[minmax(0,5fr)_minmax(0,7fr)]">
-        <RequestInput state={state} dispatch={dispatch} inputRef={input} onAnalysed={() => setTab('review')} />
+        <RequestInput state={state} dispatch={dispatch} inputRef={input} onStopTracing={stopTracing} onAnalysed={() => setTab('review')} />
         <OutputTabs state={state} dispatch={dispatch} tab={tab} setTab={setTab} panelRef={panel} />
       </main>
       <p role="status" className="sr-only">

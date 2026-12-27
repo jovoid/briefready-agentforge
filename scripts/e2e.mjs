@@ -92,11 +92,23 @@ const viewport = (width, height) => send('Emulation.setDeviceMetricsOverride', {
 const byText = (text, scope = 'button,a') => `[...document.querySelectorAll(${JSON.stringify(scope)})].find((e) => e.textContent.trim().startsWith(${JSON.stringify(text)}))`;
 async function click(target) {
   await until(`Boolean(${target})`, target);
-  const p = await evaluate(`(() => { const e = ${target}; e.scrollIntoView({ block: 'center' }); const r = e.getBoundingClientRect(); return { x: r.x + r.width / 2, y: r.y + r.height / 2 }; })()`);
+  // Tracing scrolls the page smoothly, so wait until the target stops moving.
+  const p = await evaluate(`(async () => {
+    const e = ${target};
+    e.scrollIntoView({ block: 'center', behavior: 'instant' });
+    let r = e.getBoundingClientRect();
+    for (let still = 0, i = 0; still < 3 && i < 60; i++) {
+      await new Promise((done) => setTimeout(done, 16));
+      const now = e.getBoundingClientRect();
+      still = now.x === r.x && now.y === r.y ? still + 1 : 0;
+      r = now;
+    }
+    return { x: r.x + r.width / 2, y: r.y + r.height / 2 };
+  })()`);
   for (const type of ['mousePressed', 'mouseReleased']) await send('Input.dispatchMouseEvent', { type, ...p, button: 'left', clickCount: 1 });
 }
 const key = async (name, code, modifiers = 0) => {
-  for (const type of ['keyDown', 'keyUp']) await send('Input.dispatchKeyEvent', { type, key: name, code: name.length === 1 ? `Key${name.toUpperCase()}` : name, windowsVirtualKeyCode: code, modifiers, ...(name === 'Enter' && type === 'keyDown' ? { text: '\r' } : {}) });
+  for (const type of ['keyDown', 'keyUp']) await send('Input.dispatchKeyEvent', { type, key: name, code: name === ' ' ? 'Space' : name.length === 1 ? `Key${name.toUpperCase()}` : name, windowsVirtualKeyCode: code, modifiers, ...(name === 'Enter' && type === 'keyDown' ? { text: '\r' } : {}) });
 };
 async function type(target, text) {
   await until(`Boolean(${target})`, target);
@@ -289,6 +301,122 @@ try {
       }
     }
   });
+  // Click-to-trace. The request view must hold the whole text, with one mark in it.
+  const card = (name) => `[...document.querySelectorAll('#output-panel li')].find((li) => li.querySelector('h4')?.textContent === ${JSON.stringify(name)})`;
+  const cardButton = (name) => `${card(name)}?.querySelector('button[aria-pressed]')`;
+  const traced = () => evaluate(`(() => {
+    const m = document.querySelector('#request-view mark');
+    if (!m) return null;
+    const view = m.parentElement;
+    const before = document.createRange();
+    before.setStart(view, 0);
+    before.setEndBefore(m);
+    return { quote: m.textContent, start: before.toString().length, text: view.textContent, bar: document.querySelector('#request-view [role=status]').textContent, marks: view.querySelectorAll('mark').length, pressed: [...document.querySelectorAll('#output-panel li button[aria-pressed=true]')].map((b) => b.closest('li').querySelector('h4').textContent) };
+  })()`);
+  const analyseText = async (text) => {
+    await click(byText('Clear All'));
+    await until(`${q('#request')}.value === ''`, 'the cleared request');
+    await type(q('#request'), text);
+    await click(byText('Analyse'));
+    await until(`document.querySelectorAll('#output-panel li h4').length > 0`, 'findings');
+  };
+  const noTrace = (text) => until(`!document.querySelector('mark') && !${q('#request')}.hidden && ${q('#request')}.value === ${JSON.stringify(text)} && !document.querySelector('#output-panel li button[aria-pressed=true]')`, 'the plain text box with the full text');
+  const markInView = `(() => { const m = document.querySelector('#request-view mark'); if (!m) return false; const r = m.getBoundingClientRect(); const v = m.parentElement.getBoundingClientRect(); return r.top >= Math.max(0, v.top) - 1 && r.bottom <= Math.min(innerHeight, v.bottom) + 1; })()`;
+  await viewport(1360, 850);
+  await step('Trace: every quoted finding highlights its exact words and range', async () => {
+    await analyseText(REQUEST);
+    const cards = await evaluate(`[...document.querySelectorAll('#output-panel li')].filter((li) => li.querySelector('blockquote')).map((li) => [li.querySelector('h4').textContent, li.querySelector('blockquote p').textContent.slice(1, -1), ...li.querySelector('blockquote footer').textContent.match(/\\d+/g).map(Number)])`);
+    expect(cards.length === 11, `${cards.length} quoted findings`);
+    for (const [name, quote, start, end] of cards) {
+      await click(`${card(name)}.querySelector('blockquote')`);
+      await until(`${cardButton(name)}?.getAttribute('aria-pressed') === 'true'`, `${name} selected`);
+      const t = await traced();
+      expect(t.quote === quote && t.start === start && t.text === REQUEST && t.marks === 1, `${name}: marked “${t.quote}” at ${t.start}`);
+      expect(t.bar.includes(`(chars ${start}–${end})`) && t.bar.includes(quote), `The bar reads: ${t.bar}`);
+      expect(t.pressed.length === 1, `${t.pressed.length} cards look selected`);
+    }
+    const [last] = cards.at(-1);
+    await click(cardButton(last));
+    await noTrace(REQUEST);
+  });
+  await step('Trace: a repeated phrase highlights the right occurrence', async () => {
+    const text = 'We run a modern art gallery.\n\nWe need a modern website.';
+    await analyseText(text);
+    await click(cardButton('Style: modern'));
+    const t = await traced();
+    expect(t.quote === 'modern' && t.start === text.lastIndexOf('modern') && t.start !== text.indexOf('modern') && t.text === text, `Marked at ${t.start}`);
+  });
+  await step('Trace: Enter, Space and Escape work from the keyboard', async () => {
+    await analyseText(REQUEST);
+    await evaluate(`${cardButton('Deadline')}.focus()`);
+    await key('Enter', 13);
+    expect((await traced())?.quote === 'definitely before 15 January', 'Enter did not select the finding.');
+    await key('Escape', 27);
+    await noTrace(REQUEST);
+    expect(await evaluate(`document.activeElement === ${cardButton('Deadline')}`), 'Focus left the finding.');
+    await key(' ', 32);
+    expect((await traced())?.quote === 'definitely before 15 January', 'Space did not select the finding.');
+    await key(' ', 32);
+    await noTrace(REQUEST);
+  });
+  await step('Trace: Missing findings cannot be selected', async () => {
+    const missing = await evaluate(`[...document.querySelectorAll('#output-panel li')].filter((li) => li.querySelector('h4 + span')?.textContent === 'Missing').map((li) => [li.querySelector('h4').textContent, li.querySelectorAll('button').length])`);
+    expect(missing.length === 7 && missing.every(([, n]) => n === 0), `Missing cards: ${JSON.stringify(missing)}`);
+    await click(card(missing[0][0]));
+    await noTrace(REQUEST);
+  });
+  await step('Trace: the view can always be left, with focus in a useful place', async () => {
+    await click(cardButton('Budget'));
+    await click(byText('Clear highlight'));
+    await noTrace(REQUEST);
+    expect(await evaluate(`document.activeElement === ${cardButton('Budget')}`), 'Clear highlight did not return to the finding.');
+    await click(cardButton('Budget'));
+    await tab('Brief');
+    expect((await traced())?.quote === 'Budget around 30k', 'Changing tab lost the highlight.');
+    await click(q('#request-view [role=region]'));
+    expect((await traced())?.text === REQUEST, 'Clicking the text changed it.');
+    await key('Escape', 27);
+    await noTrace(REQUEST);
+    await tab('Review');
+    await click(cardButton('Budget'));
+    await click(byText('Clear All'));
+    await noTrace('');
+    expect(await evaluate(`document.activeElement === ${q('#request')}`), 'Clear All did not focus the empty text box.');
+  });
+  await step('Trace: editing the text stops tracing until it is analysed again', async () => {
+    await analyseText(REQUEST);
+    await click(cardButton('Budget'));
+    await click(byText('Back to editing'));
+    await noTrace(REQUEST);
+    expect(await evaluate(`document.activeElement === ${q('#request')}`), 'Back to editing did not focus the text box.');
+    await type(q('#request'), `Hello. ${REQUEST}`);
+    await until(`document.querySelector('#output-panel').textContent.includes('Text changed — analyse again to trace quotes')`, 'the notice');
+    expect(!(await evaluate(`document.querySelectorAll('#output-panel li button').length`)), 'Old findings can still be traced.');
+    await click(card('Budget'));
+    await noTrace(`Hello. ${REQUEST}`);
+    await click(byText('Analyse'));
+    await click(cardButton('Budget'));
+    const t = await traced();
+    expect(t.quote === 'Budget around 30k' && t.start === `Hello. ${REQUEST}`.indexOf('Budget'), `Marked “${t.quote}” at ${t.start}`);
+    await click(byText('Analyse'));
+    await noTrace(`Hello. ${REQUEST}`);
+  });
+  await step('Trace: the highlight is on screen and nothing overflows at any width', async () => {
+    const long = `${'We are a family business with many happy regular customers.\n'.repeat(60)}${REQUEST}`;
+    for (const [width, height] of [[1360, 850], [1024, 768], [768, 1024], [375, 812], [320, 640]]) {
+      await viewport(width, height);
+      for (const text of [REQUEST, long]) {
+        await analyseText(text);
+        await click(cardButton('Budget'));
+        await until(markInView, `the highlight at ${width}px`);
+        const t = await traced();
+        expect(t.quote === 'Budget around 30k' && t.text === text, `Marked “${t.quote}”`);
+        const over = await evaluate(`Math.max(document.documentElement.scrollWidth - document.documentElement.clientWidth, (({ scrollWidth, clientWidth }) => scrollWidth - clientWidth)(document.querySelector('#request-view [role=region]')))`);
+        expect(over <= 0, `Overflows by ${over}px at ${width}px`);
+      }
+    }
+    await viewport(1360, 850);
+  });
   await step('Nothing is sent over the network after the page loads', async () => {
     const origin = new URL(url).origin;
     const extra = requests.filter((r) => !/^GET (?:about:|data:)/.test(r) && !(r.startsWith(`GET ${origin}/`) && !r.includes('?')));
@@ -303,7 +431,8 @@ try {
   const failed = results.filter(([, ok]) => !ok).length;
   console.log(`\n${results.length - failed} of ${results.length} checks passed at ${url}`);
   process.exitCode = failed ? 1 : 0;
-  await raw('Browser.close').catch(() => {});
+  // The connection may close before it replies, so wait for the exit instead.
+  raw('Browser.close').catch(() => {});
   await new Promise((r) => (browser.exitCode === null ? browser.once('exit', r) : r()));
   try { rmSync(profile, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 }); } catch { /* temporary folder */ }
 }

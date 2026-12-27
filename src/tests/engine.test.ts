@@ -173,6 +173,52 @@ describe('deadlines without a year', () => {
   });
 });
 
+describe('ASAP beside a deadline', () => {
+  const deadline = (text: string) => {
+    const { slots, findings, questions, coverage } = analyse(text);
+    return { status: slots.find((s) => s.id === 'deadline')!.status, findings: findings.filter((f) => f.slot === 'deadline'), asked: questions.filter((q) => q.slot === 'deadline').map((q) => q.text), coverage };
+  };
+
+  it('is settled by a full date, but stays listed and counted', () => {
+    const r = deadline('Need a logo ASAP, before 15 January 2027.');
+    expect(r.status).toBe('confirmed');
+    expect(r.findings.map((f) => [f.status, f.name])).toEqual([['unclear', 'Urgency or timing'], ['confirmed', 'Deadline']]);
+    expect(r.findings[0]!.explanation).toContain('The stated date is used instead.');
+    expect(r.asked).toEqual([]);
+    expect(r.coverage).toEqual({ unclear: 1, missing: 10, gaps: 11, questions: 10, merged: 0, superseded: 1 });
+  });
+  it('stays Unclear with no date, a date without a year, or conflicting dates', () => {
+    for (const text of ['Need a logo ASAP.', 'Need a logo ASAP, before 15 January.', 'Need a logo ASAP. Ready by 10 April 2027. Deliver before 2 April 2027.']) {
+      const r = deadline(text);
+      expect(r.status, text).toBe('unclear');
+      expect(r.asked, text).toHaveLength(1);
+      expect(r.coverage.questions + r.coverage.merged + r.coverage.superseded, text).toBe(r.coverage.gaps);
+    }
+  });
+  it('does not hide that the timing is flexible', () => {
+    for (const text of ['Need a logo by 5 May 2027. The timing is flexible.', 'Need a logo ASAP, by 5 May 2027. The timing is flexible.', 'Need a logo by 5 May 2027. No rush.']) {
+      const r = deadline(text);
+      expect(r.status, text).toBe('unclear');
+      expect(r.asked, text).toHaveLength(1);
+    }
+  });
+});
+
+describe('the same day in different years', () => {
+  it('is a conflict, and the client is asked', () => {
+    const text = 'Ready by 15 January 2027. Deliver before 15 January 2028.';
+    const { findings, questions, brief } = analyse(text);
+    expect(slot(text, 'deadline')).toBe('unclear');
+    const own = findings.filter((f) => f.slot === 'deadline');
+    expect(own.map((f) => f.status)).toEqual(['unclear', 'unclear']);
+    for (const f of own) expect(f.explanation).toBe('More than one date is given, and it is not stated which is final.');
+    expect(questions.find((q) => q.slot === 'deadline')!.text).toBe('You mentioned “Ready by 15 January 2027” and “before 15 January 2028”. What is the exact deadline, including day, month and year?');
+    expect(brief.find((s) => s.id === 'deadline')!.value).toBe(TO_BE_CONFIRMED);
+  });
+  it('is not settled by repeating the day without a year', () => expect(slot('Ready by 15 January 2027. Deliver before 15 January 2028. So it is due by 15 January.', 'deadline')).toBe('unclear'));
+  it('is not confused with one date written in two ways', () => expect(slot('Ready by 15/01/27. Deliver before 15 January 2027.', 'deadline')).toBe('confirmed'));
+});
+
 describe('partly answered decisions', () => {
   it('are Unclear when any finding in them is Unclear or Missing', () => {
     for (const { text } of SAMPLES) {
@@ -187,7 +233,6 @@ describe('partly answered decisions', () => {
     const { slots } = analyse('Need a website with a contact form. Online ordering if possible.');
     expect(slots.find((s) => s.id === 'features')).toMatchObject({ status: 'unclear', note: 'Partly answered. Still unclear: online ordering.' });
   });
-  it('covers a deadline given with ASAP', () => expect(slot('Need a logo ASAP, before 15 January 2027.', 'deadline')).toBe('unclear'));
   it('are not reopened by a refusal', () => {
     const text = 'Need a website with a contact form. No blog.';
     expect(slot(text, 'features')).toBe('confirmed');

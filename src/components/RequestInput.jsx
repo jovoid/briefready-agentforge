@@ -1,23 +1,30 @@
 import { useState } from 'react';
+import { flushSync } from 'react-dom';
 import { CircleAlert, Eraser, ScanText } from 'lucide-react';
 import { EXAMPLE_REQUEST } from '../data/example.js';
+import { isStale } from '../state/appState.js';
 import ConfirmBar from './ConfirmBar.jsx';
+import RequestHighlight from './RequestHighlight.jsx';
 
-export default function RequestInput({ state, dispatch, onAnalysed, inputRef }) {
+export default function RequestInput({ state, dispatch, onAnalysed, onStopTracing, inputRef }) {
   const [asking, setAsking] = useState(null);
-  const { request, error, analysis, edited } = state;
-  const changed = analysis && request !== analysis.text;
+  const { request, error, analysis, edited, trace } = state;
+  const changed = isStale(state);
 
   const analyse = () => {
     setAsking(null);
     dispatch({ type: 'analyse' });
     onAnalysed();
   };
-  const clear = () => {
-    setAsking(null);
-    dispatch({ type: 'clear' });
+  // The textarea is hidden while a quote is highlighted, so show it, then focus.
+  const returnToInput = (type) => {
+    flushSync(() => {
+      setAsking(null);
+      dispatch({ type });
+    });
     inputRef.current?.focus();
   };
+  const clear = () => returnToInput('clear');
 
   return (
     <section aria-labelledby="request-title" className="flex min-w-0 flex-col gap-3 rounded-lg border border-line bg-white p-4 sm:p-5 lg:sticky lg:top-4 lg:self-start">
@@ -25,10 +32,12 @@ export default function RequestInput({ state, dispatch, onAnalysed, inputRef }) 
         <h2 id="request-title" className="text-lg font-semibold">Original request</h2>
         {request && <span className="text-sm text-soft tabular-nums">{request.length.toLocaleString('en')} characters</span>}
       </div>
-      <label htmlFor="request" className="text-sm text-soft">Paste the client’s message exactly as they wrote it. Analysis never changes it.</label>
+      {trace && <RequestHighlight text={request} trace={trace} inputRef={inputRef} onEdit={() => returnToInput('clearTrace')} onClear={onStopTracing} />}
+      <label htmlFor="request" hidden={Boolean(trace)} className="text-sm text-soft">Paste the client’s message exactly as they wrote it. Analysis never changes it.</label>
       <textarea
         id="request"
         ref={inputRef}
+        hidden={Boolean(trace)}
         value={request}
         onChange={(e) => dispatch({ type: 'request', text: e.target.value })}
         aria-invalid={Boolean(error)}

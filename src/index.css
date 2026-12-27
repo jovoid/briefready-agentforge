@@ -30,6 +30,12 @@
   .btn-primary { @apply bg-brand text-white hover:bg-brand-deep; }
   .btn-quiet { @apply border border-line bg-white text-ink hover:border-soft hover:bg-canvas; }
   .btn-icon { @apply inline-flex size-10 shrink-0 items-center justify-center rounded-md text-soft hover:bg-canvas hover:text-missing; }
+  /* Covers the whole card, so a click anywhere on it presses the button. */
+  .card-button { @apply after:absolute after:inset-0 after:rounded-md hover:underline hover:after:bg-brand/5 focus-visible:outline-none focus-visible:after:outline-2 focus-visible:after:outline-offset-2 focus-visible:after:outline-brand; }
+  /* No padding or border, and the outline sits inside: neighbouring text must not move or be covered. */
+  .trace-mark { @apply rounded-xs text-ink underline decoration-2 underline-offset-3 outline-1 -outline-offset-1; box-decoration-break: clone; -webkit-box-decoration-break: clone; }
+  .trace-confirmed { @apply bg-[#a9e2c3] decoration-confirmed outline-confirmed; }
+  .trace-unclear { @apply bg-[#ffd98a] decoration-unclear decoration-dashed outline-unclear outline-dashed; }
   .field { @apply w-full rounded-md border border-line bg-white px-3 py-2 text-ink hover:border-soft; }
 }
 
