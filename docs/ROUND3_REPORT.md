@@ -51,6 +51,7 @@ It runs entirely in the browser, with no login, server or AI service.
 | Changes to an existing site recognised | They were listed as a whole new website |
 | Warning for text that is not English or not a request | Before, it showed twelve Missing results with no explanation |
 | Deadlines without a year are Unclear, and the year is asked | "Before 15 January" was Confirmed although the year was never stated |
+| A date the client takes back is no longer Confirmed | "Live by 10 March. Actually make that 2 March" kept the first date |
 | Every date and amount is kept, and conflicts are shown | With two dates or two budgets, only one was listed |
 | A decision with any open point is Unclear | Features showed Confirmed beside "maybe a blog" |
 | The three priority decisions stand apart, and so do pending checklist items | Shows what to settle first, and what is not agreed yet |
@@ -59,7 +60,7 @@ It runs entirely in the browser, with no login, server or AI service.
 | Undo for a removed checklist item | Prevents accidental loss |
 | Next-step buttons, and an example that runs in one click | The main journey needs no explanation |
 | Recovery screen for unexpected errors | Replaces a blank page |
-| Warnings when the browser blocks saving, or another tab is open | Nothing is lost silently |
+| Warnings when the browser blocks saving, or another tab is open | The user is told about most risks to their work. With two tabs open, the tab that saves last may not show the warning |
 
 ## 4. Complete feature list
 
@@ -100,6 +101,8 @@ BriefReady is a single static page. The analysis engine contains no interface co
 
 **Autosave.** The request, the text that was analysed, the brief, checklist and questions, and the open tab are stored in the browser. Findings are not stored. They are worked out again on loading, so restored evidence passes the same check as new evidence. Damaged data gives a clean start.
 
+**Hardest problem solved.** The same words can mean opposite things. "No hosting needed" is a refusal, but "we have no hosting yet" is a gap. "Live by 10 March, actually make that 2 March" takes back its own date. Searching for keywords gets these wrong, and a wrong fact in a brief is worse than a missing one. We solved it by keeping the exact position of every sentence and clause, and reading each match in its context before giving it a status. When the wording leaves doubt, the point is marked Unclear and becomes a question. The wrong results we fixed have tests, so they cannot return unnoticed.
+
 **Technology.** React 19, TypeScript 7 for the engine, Vite 8, Tailwind CSS 4, Vitest 5. Hosted on Vercel.
 
 ## 6. Testing
@@ -113,9 +116,9 @@ BriefReady is a single static page. The analysis engine contains no interface co
 
 **The 20 new requests.** They include an app, a tender, a video, chat messages without punctuation, refusals and changes of mind. The Round 2 engine gave at least one wrong answer for 12 of the 20. After the fixes, all 20 give the expected answers.
 
-**A second batch.** To check that the fixes were not tuned only to those 20, we tried 12 more messages. Six produced a false Confirmed fact. For example, "remove the blog" was read as a request for a blog. We fixed these and added them as permanent tests. This shows that new wording can still cause mistakes.
+**A second batch.** To check that the fixes were not tuned only to those 20, we tried more made-up messages. Several still produced a false Confirmed fact. For example, "remove the blog" was read as a request for a blog. We fixed these, and 13 checks from this batch are now permanent tests. This shows that new wording can still cause mistakes.
 
-**Testing by a second team member.** A team member tested the live website on desktop and mobile with 10 new made-up messages, and wrote 20 stress requests without looking at the engine's word lists. This exposed lost budget amounts such as "₹1.2L", missing event dates, and "replace the green theme" being Confirmed as green. The errors we reproduced were fixed, and the 20 stress requests are now permanent tests. A repeated-text message that froze an earlier version is also covered.
+**Testing by a second team member.** A team member tested the live website on desktop and mobile with new made-up messages, and wrote 20 stress requests without looking at the engine's word lists. This exposed lost budget amounts such as "₹1.2L", missing event dates, and "replace the green theme" being Confirmed as green. The errors we reproduced were fixed. The 20 stress requests and four of the new messages, including a repeated text that froze an earlier version, are now permanent tests. A second review found that a corrected date could stay Confirmed, and this was fixed too.
 
 **What the browser check covers.** It uses real mouse, keyboard and clipboard events for the main journey, every highlight, refreshing, repeated clicks and double-clicks, damaged and blocked storage, unreadable and oversized text, five screen widths and network activity.
 
@@ -124,19 +127,25 @@ BriefReady is a single static page. The analysis engine contains no interface co
 ## 7. Known limitations
 
 - It follows fixed rules and can misread unusual wording. Results need a human check.
-- It reads English only. Other languages give a warning, not an analysis.
+- It reads English only. Text in other scripts, or in Hindi typed with English letters, shows a warning that the results are not reliable. Other languages that use the Latin alphabet, such as French or German, give no warning and can produce wrong findings.
 - It does not know today's date, so it cannot say that a deadline has passed.
 - Work is saved in one browser on one device, one request at a time.
-- With two tabs open, only the latest change is kept. The page says so.
+- With two tabs open, only the latest change is kept. A tab shows a warning when another tab has saved, but the tab that saves last may not.
 
 ## 8. Product roadmap
 
-| When | Plan | How we will know it works |
+Listed in order of priority.
+
+| Plan | Who it is for | What it takes to build |
 |---|---|---|
-| Next month | Collect 20 to 30 real requests, with permission and names removed. Test with 5 freelancers | Share of findings a person agrees with; time to a finished brief |
-| 1 to 3 months | Fix what real requests expose. Export the brief to PDF and Word. Keep several projects | Fewer wrong findings on requests not seen before |
-| 3 to 6 months | Compare a client's reply with the open questions. Templates for common kinds of work | Fewer rounds of questions for each project |
-| Later | Support Hindi and other Indian languages. Optional sharing with a client | Demand from users of the first versions |
+| **1. Test on real requests** (next month). Collect 20 to 30, with permission and names removed, and test with 5 freelancers | Freelancers and small teams, who need to trust the results | No new technology. Consent from clients, a labelled set of answers, and time to correct the rules it exposes |
+| **2. Export the brief to PDF and Word** (1 to 3 months) | Freelancers who send the brief to a client for approval | A print layout and a document library that runs in the browser |
+| **3. Keep several projects** (1 to 3 months) | Users with more than one client at a time | Browser database storage in place of the single saved session, a project list, and backup to a file |
+| **4. Compare a client's reply with the open questions** (3 to 6 months) | Anyone waiting for answers before starting | Matching each answer to its question, keeping both messages as evidence, and new tests |
+| **5. Templates for common kinds of work** (3 to 6 months) | Teams that repeat similar projects, such as shops or logos | Decision lists and questions for each kind of work, written with people who do it |
+| **6. Hindi and other Indian languages** (later) | Users whose clients write in their own language | New word lists and sentence rules for each language, with fluent speakers to test them |
+
+We will judge the first item by the share of findings a person agrees with, and by the time taken to reach a finished brief.
 
 We will keep the rule of no quote, no fact, and keep the private, in-browser version free of accounts.
 

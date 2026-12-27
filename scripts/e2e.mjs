@@ -113,6 +113,8 @@ const tab = (name) => click(byText(name, '[role=tab]'));
 const clipboard = () => evaluate('navigator.clipboard.readText()').then((t) => t.replace(/\r\n/g, '\n'));
 const shot = async (name, full = false) => {
   if (!screenshots) return;
+  // Give the browser time to draw what a scroll has just brought into view.
+  await new Promise((r) => setTimeout(r, 600));
   const { data } = await send('Page.captureScreenshot', { format: 'png', captureBeyondViewport: full });
   writeFileSync(new URL(`../docs/screenshots/round3/${name}.png`, import.meta.url), Buffer.from(data, 'base64'));
 };
@@ -176,7 +178,11 @@ try {
       expect(r.mark === r.quote, `“${r.mark}” is marked for “${r.quote}”.`);
       expect(r.text === `${REQUEST}\n` && r.aligned, 'The highlight is not aligned with the request.');
     }
-    await shot('trace');
+    if (screenshots) {
+      const id = await evaluate(`[...document.querySelectorAll('[id^=trace-]')].find((b) => b.textContent.includes('Online ordering')).id`);
+      await click(q(`#${id}`));
+      await shot('trace');
+    }
     await click(q('[aria-label="Remove highlight"]'));
     await until(`!${q('mark')}`, 'highlight removed');
     await click(q(`#${ids[0]}`));

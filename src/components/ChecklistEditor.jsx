@@ -11,7 +11,8 @@ export default function ChecklistEditor({ checklist, removed, dispatch }) {
   const { moved, settled } = useSettled();
   const agreed = checklist.filter((i) => !i.unresolved);
   const pending = checklist.filter((i) => i.unresolved);
-  const done = agreed.filter((i) => i.done).length;
+  const counted = agreed.filter((i) => i.text.trim());
+  const done = counted.filter((i) => i.done).length;
 
   const add = (e) => {
     e.preventDefault();
@@ -53,7 +54,7 @@ export default function ChecklistEditor({ checklist, removed, dispatch }) {
   return (
     <div className="space-y-4">
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <p className="text-sm text-soft"><span className="tabular-nums">{done} of {agreed.length}</span> confirmed items complete.</p>
+        <p className="text-sm text-soft"><span className="tabular-nums">{done} of {counted.length}</span> confirmed items complete.</p>
         <CopyButton label="Copy checklist" getText={() => checklistToText(checklist)} />
       </div>
       {agreed.length === 0 && <p className="text-soft">No confirmed items yet. Add an item below.</p>}
@@ -74,7 +75,7 @@ export default function ChecklistEditor({ checklist, removed, dispatch }) {
       {pending.length > 0 && (
         <section aria-labelledby="pending-title" className="rounded-md border border-dashed border-unclear/40 bg-unclear-bg/40 p-3 sm:p-4">
           <h3 id="pending-title" className="font-semibold text-unclear">Pending client confirmation</h3>
-          <p className="mb-3 text-sm text-soft">Not agreed yet, so not counted above. Once the client answers, replace the wording and mark the item agreed.</p>
+          <p className="mb-3 text-sm text-soft">Not agreed yet, so not counted above. Once the client answers, replace the wording and mark the item agreed. This changes the checklist only, not the brief or questions, and has no undo.</p>
           <ul className="space-y-2">{pending.map(row)}</ul>
         </section>
       )}

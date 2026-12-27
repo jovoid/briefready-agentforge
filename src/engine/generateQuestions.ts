@@ -1,4 +1,4 @@
-import { DEADLINE_YEAR, EVENT_DATE, EVENT_DATES, FEATURE_UNCLEAR, MISSING_QUESTIONS, OTHER_DATE, PAGES_UNCLEAR, UNCLEAR_QUESTIONS } from '../data/questionBank';
+import { DEADLINE_YEAR, EVENT_DATE, EVENT_DATES, FEATURE_UNCLEAR, FLEXIBLE_DATE, MISSING_QUESTIONS, OTHER_DATE, PAGES_UNCLEAR, UNCLEAR_QUESTIONS } from '../data/questionBank';
 import { HOSTED_ONLY, IMPACT, NOT_HOSTED } from '../data/impact';
 import { isStatedDate } from './extractors/schedule';
 import type { EvidenceFinding, Finding, Impact, ImpactLevel, Question, QuestionCoverage } from './types';
@@ -57,6 +57,8 @@ export function generateQuestions(findings: Finding[]): { questions: Question[];
       // A stated date answers "ASAP": asking again would repeat a settled point.
       const groups: Array<[string[], string]> = [[['yearless'], DEADLINE_YEAR], [['partial', 'date'], UNCLEAR_QUESTIONS.deadline], [['other-date'], OTHER_DATE]];
       for (const [kinds, template] of groups) ask(unclear.filter((f) => kinds.includes(f.kind)), template);
+      const flexible = unclear.filter((f) => f.kind === 'flexible');
+      if (flexible.length) ask(flexible, FLEXIBLE_DATE.replace('{quotes}', () => quoteList([own.find((f): f is EvidenceFinding => f.status !== 'missing' && isStatedDate(f))!, ...flexible])));
       const stated = own.find((f): f is EvidenceFinding => f.status !== 'missing' && isStatedDate(f))!;
       const events = unclear.filter((f) => f.kind === 'mentioned');
       ask(events, (events.length > 1 ? EVENT_DATES : EVENT_DATE).replace('{deadline}', () => quoteList([stated])));

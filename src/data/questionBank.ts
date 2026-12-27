@@ -41,6 +41,7 @@ export const UNCLEAR_QUESTIONS: Record<Exclude<FindingSlot, 'features'>, string>
 
 export const PAGES_UNCLEAR = 'You mentioned {quotes}. How many pages or screens are needed, and which ones?';
 export const DEADLINE_YEAR = 'You mentioned {quotes}. Which year do you mean?';
+export const FLEXIBLE_DATE = 'You mentioned {quotes}. Is this date fixed, or can it move?';
 export const OTHER_DATE = 'You mentioned {quotes}. What is due on that date?';
 /** Event dates beside a deadline: only the client can say which one counts. */
 export const EVENT_DATE = 'You mentioned {quotes}. Is {deadline} the final delivery deadline, with the other date only for reference?';

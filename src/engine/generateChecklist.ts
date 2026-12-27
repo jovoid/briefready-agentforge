@@ -21,8 +21,9 @@ export function generateChecklist(findings: Finding[]): ChecklistItem[] {
 
 /** Pending items are listed apart and without a tick box: they are not agreed. */
 export function checklistToText(items: Array<Pick<ChecklistItem, 'text' | 'done'> & Partial<Pick<ChecklistItem, 'unresolved'>>>): string {
-  const agreed = items.filter((i) => !i.unresolved).map((i) => `[${i.done ? 'x' : ' '}] ${i.text.trim()}`);
-  const pending = items.filter((i) => i.unresolved).map((i) => `- ${i.text.trim()}`);
+  const written = items.filter((i) => i.text.trim());
+  const agreed = written.filter((i) => !i.unresolved).map((i) => `[${i.done ? 'x' : ' '}] ${i.text.trim()}`);
+  const pending = written.filter((i) => i.unresolved).map((i) => `- ${i.text.trim()}`);
   return [
     'DELIVERABLES CHECKLIST', '', ...(agreed.length ? agreed : ['No confirmed items yet.']),
     ...(pending.length ? ['', 'PENDING CLIENT CONFIRMATION', '', ...pending] : []),

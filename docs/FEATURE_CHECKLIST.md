@@ -18,7 +18,7 @@ Checked on 27 December 2026 against the production build, served locally.
 |---|---|
 | Paste, edit and replace a request; wording never changed | Test, browser |
 | One-click example | Browser |
-| Messages for empty, too long, non-English and unrecognised text | Test, browser |
+| Messages for empty, too long, unrecognised and non-Latin text, and Hindi typed with English letters | Test, browser |
 | Confirmed, Unclear and Missing classification of twelve decisions | Test, browser |
 | Exact quotation and positions on every Confirmed and Unclear finding | Test, browser |
 | Filter findings by status | Browser |

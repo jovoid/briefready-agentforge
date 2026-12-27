@@ -51,7 +51,7 @@ p, ul, ol { margin: 0 0 8pt } p { orphans: 3; widows: 3 } ul, ol { padding-left:
 table { width: 100%; border-collapse: collapse; margin: 2pt 0 11pt; font-size: 9.5pt; line-height: 1.4 } thead { display: table-header-group } tr { break-inside: avoid }
 th { text-align: left; background: #eef1f4 } th, td { border-bottom: .75pt solid #d5dce3; padding: 4.5pt 7pt; vertical-align: top } td:first-child { width: 34% }
 code { font: 9pt Consolas, monospace; background: #eef1f4; padding: 0 2.5pt; border-radius: 2pt } a { color: #1d3a5f }
-figure { margin: 4pt 0 14pt; break-inside: avoid } img { width: 100%; border: .75pt solid #d5dce3 } figcaption { font-size: 9pt; color: #51606f; margin-top: 3pt }
+figure { margin: 4pt 0 14pt; break-inside: avoid } table:last-of-type { break-inside: avoid } img { width: 80%; border: .75pt solid #d5dce3 } figcaption { font-size: 9pt; color: #51606f; margin-top: 3pt }
 </style><body>${html}</body></html>`;
 
 const work = mkdtempSync(join(tmpdir(), 'briefready-report-'));

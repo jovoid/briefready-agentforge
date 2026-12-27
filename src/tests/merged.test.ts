@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { analyse, type EvidenceFinding } from '../engine';
+import { analyse, checklistToText, type EvidenceFinding } from '../engine';
 
 /** Made-up messages from the team's own cross-testing, not real client messages. */
 const quoted = (text: string) => analyse(text).findings.filter((f): f is EvidenceFinding => f.status !== 'missing');
@@ -35,6 +35,42 @@ describe('homestay in two phases', () => {
     expect(quotes).toContain('3.5 lakh');
     expect(quotes).toContain('2 lakh');
   });
+});
+
+describe('a date the client takes back', () => {
+  it.each([
+    'Site should be live by 10 March 2027. Actually make that 2 March 2027.',
+    'Site should be live by 10 March 2027, actually make that 2 March 2027.',
+    'We launch on 10 March 2027. Sorry, 2 March 2027.',
+    'The final deadline is 10 March 2027. We have to move it to 20 March 2027.',
+    'Site should be live by 10 March 2027. Actually make that end of April.',
+  ])('leaves the deadline open: %s', (text) => {
+    const r = analyse(text);
+    expect(of(text, 'deadline').filter((f) => f.status === 'confirmed')).toEqual([]);
+    expect(of(text, 'deadline').length).toBeGreaterThan(1);
+    expect(r.brief.find((s) => s.id === 'deadline')!.value).toBe('To be confirmed');
+    expect(r.questions.some((q) => q.slot === 'deadline' && q.text.includes('10 March 2027'))).toBe(true);
+  });
+  it.each([
+    ['Site by 10 March 2027. Actually the final deadline is 2 March 2027.', '2 March 2027'],
+    ['Need a site by 10 March 2027. The launch has been pushed to 20 March 2027.', '20 March 2027'],
+    ['Actually we need the site by 2 March 2027.', '2 March 2027'],
+    ['Site should be live by 10 March 2027. Our event is actually on 20 March 2027.', '10 March 2027'],
+    ['Site should be live by 10 March 2027. Actually, add a blog.', '10 March 2027'],
+    ['Site should be live by 10 March 2027. Please change the logo. First draft by 1 March 2027.', '10 March 2027'],
+  ])('keeps a date that stands: %s', (text, date) => {
+    const own = of(text, 'deadline').filter((f) => f.status === 'confirmed' && f.kind === 'date');
+    expect(own).toHaveLength(1);
+    expect(own[0]!.quote).toContain(date);
+  });
+  it('asks whether the date is fixed, not for the date again', () => {
+    const asked = analyse('Need a website by 15 January 2027. No rush.').questions.filter((q) => q.slot === 'deadline').map((q) => q.text);
+    expect(asked).toEqual(['You mentioned “by 15 January 2027” and “No rush”. Is this date fixed, or can it move?']);
+  });
+});
+
+describe('blank checklist items', () => {
+  it('are left out of the copied text', () => expect(checklistToText([{ text: 'Website', done: true }, { text: ' ', done: false }, { text: '', done: false, unresolved: true }])).toBe('DELIVERABLES CHECKLIST\n\n[x] Website'));
 });
 
 describe('pottery workshop', () => {

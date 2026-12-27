@@ -155,7 +155,7 @@ export function extractDeadlines(ctx: Context): Candidate[] {
     }
     for (const h of hitsIn(ctx, s.start, s.end, ['time'])) {
       if (/\bbudget|price\b/i.test(clauseAt(s, h.start).text)) continue;
-      if (FLEXIBLE.test(h.quote)) addPartial(h.start, h.end, `“${h.quote}” means the timing is not firm.`, 'Flexible timing');
+      if (FLEXIBLE.test(h.quote)) addPartial(h.start, h.end, `“${h.quote}” means the timing is not firm.`, 'Flexible timing', 'flexible');
       else addPartial(h.start, h.end, `“${h.quote}” gives no date or duration.`, 'Urgency or timing', 'urgency');
     }
     // "Deadline: TBD", "not sure about the deadline"
@@ -168,7 +168,8 @@ export function extractDeadlines(ctx: Context): Candidate[] {
       }
     }
   }
-  settleConflicts(firm);
+  settleConflicts(firm, (c) => isCorrection(ctx, c, out));
+  reopenCorrected(ctx, out, days);
   keepEachDate(out, days);
   const deadlines = settleYearless(out);
   if (deadlines.some(isStatedDate)) {
@@ -209,8 +210,33 @@ function settleYearless(all: Candidate[]): Candidate[] {
   return all;
 }
 
+/** Words that take back a date given earlier. */
+const CORRECTION = /\b(?:actually|sorry|wait|scratch that|correction|instead|on second thoughts?|rather|no,|(?:mak|mov|push|chang|shift|bring|postpon|extend|prepon|delay)(?:e|es|ed|ing)?\s+(?:it|that|this|(?:the|our) (?:\w+ )?(?:date|deadline|launch))|(?:moved|postponed|pushed|shifted|changed|extended|delayed)\s+(?:back\s+|forward\s+)?to)/i;
+
+/** Whether a date is introduced as a correction of one that comes before it. */
+function isCorrection(ctx: Context, c: Candidate, all: Candidate[]): boolean {
+  if (c.kind === 'milestone' || c.kind === 'urgency' || c.kind === 'flexible') return false;
+  const s = ctx.sentences.find((x) => c.start >= x.start && c.start < x.end);
+  if (!s) return false;
+  const from = Math.max(s.start, ...all.filter((o) => o.end <= c.start).map((o) => o.end));
+  const lead = ctx.norm.slice(from, c.end);
+  return CORRECTION.test(lead) && !(c.kind === 'mentioned' && EVENT.test(ctx.norm.slice(from, c.end - 1).replace(/\d.*$/, '')));
+}
+
+/** A confirmed date is open again when a later one corrects it, however vague that is. */
+function reopenCorrected(ctx: Context, all: Candidate[], days: Map<Candidate, string>): void {
+  for (const later of all.filter((c) => c.status === 'unclear' && c.kind !== 'other-date' && isCorrection(ctx, c, all))) {
+    for (const c of all) {
+      if (c.kind !== 'date' || c.status !== 'confirmed' || c.end > later.start || days.get(c) === days.get(later)) continue;
+      c.status = 'unclear';
+      c.name = `Deadline (${c.value})`;
+      c.explanation = `A later date is given (“${later.quote}”), and it is not stated which is final.`;
+    }
+  }
+}
+
 /** Two different firm deadlines cannot both be right unless one is final. */
-function settleConflicts(firm: FirmDate[]): void {
+function settleConflicts(firm: FirmDate[], corrects: (c: Candidate) => boolean): void {
   // A date without a year matches the same day elsewhere, if only one year is given for it.
   const dateOf = (f: FirmDate) => {
     const years = new Set(firm.filter((o) => o.key === f.key && o.year).map((o) => o.year));
@@ -218,7 +244,9 @@ function settleConflicts(firm: FirmDate[]): void {
   };
   if (new Set(firm.map(dateOf)).size < 2) return;
   const finals = firm.filter((f) => FINAL.test(f.clause));
-  const settled = new Set(finals.map(dateOf)).size === 1;
+  // "Live by 10 March. Actually make that 2 March": the first date was taken back.
+  const takenBack = firm.some((f) => !finals.includes(f) && corrects(f.candidate));
+  const settled = !takenBack && new Set(finals.map(dateOf)).size === 1;
   for (const f of firm) {
     if (settled && finals.includes(f)) continue;
     f.candidate.status = 'unclear';
