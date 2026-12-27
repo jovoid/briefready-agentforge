@@ -104,7 +104,7 @@ BriefReady is a single static page. The analysis engine contains no interface co
 | Unit, engine and state tests | {{tests}} passed, 0 failed |
 | TypeScript check | No errors |
 | Production build | Succeeded |
-| Browser check of the whole journey | {{e2e}} passed, on the local production build |
+| Browser check of the whole journey | {{e2e}} passed, on both the local production build and the live website |
 
 **The 20 new requests.** They include an app, a tender, a video, chat messages without punctuation, refusals and changes of mind. The Round 2 engine gave at least one wrong answer for 12 of the 20. After the fixes, all 20 give the expected answers.
 

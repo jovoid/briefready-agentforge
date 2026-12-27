@@ -13,7 +13,7 @@ The Round 3 product is complete. See the [final report](docs/BriefReady_Round3_R
 | Unit, engine and state tests | `npm test` | 406 passed, 0 failed |
 | TypeScript | `npm run typecheck` | No errors |
 | Production build | `npm run build` | Succeeded |
-| Whole journey in a headless browser | `npm run e2e` | 25 of 25 passed, on the local production build |
+| Whole journey in a headless browser | `npm run e2e` | 25 of 25 passed, on both the local production build and the live website |
 
 ## Deployment
 
