@@ -1,12 +1,14 @@
 import { useEffect, useRef, useState } from 'react';
 import { CircleAlert, CornerDownLeft, Eraser, ScanText, X } from 'lucide-react';
 import { EXAMPLE_REQUEST } from '../data/example.js';
+import { useSettled } from '../state/useSettled.js';
 import ConfirmBar from './ConfirmBar.jsx';
 
 const TEXT = 'field block font-quote text-[17px] leading-relaxed [scrollbar-gutter:stable]';
 
 export default function RequestInput({ state, dispatch, inputRef, saved, isStacked }) {
   const [asking, setAsking] = useState(null);
+  const { moved, settled } = useSettled();
   const layer = useRef(null);
   const mark = useRef(null);
   const back = useRef(null);
@@ -26,6 +28,13 @@ export default function RequestInput({ state, dispatch, inputRef, saved, isStack
     }
   }, [traced, inputRef, isStacked]);
 
+  // The confirmation takes the place of the buttons, so ignore the second half
+  // of a double-click: it must never confirm by accident.
+  const guarded = (action) => () => {
+    if (!settled()) return;
+    moved();
+    action();
+  };
   const analyse = (text) => {
     setAsking(null);
     dispatch({ type: 'analyse', text });
@@ -92,19 +101,19 @@ export default function RequestInput({ state, dispatch, inputRef, saved, isStack
         <ConfirmBar
           message={asking === 'clear' ? 'Clearing removes the request and all your edits.' : 'Analysing again replaces your edits to the brief, checklist and questions.'}
           action={asking === 'clear' ? 'Clear everything' : 'Replace my edits'}
-          onConfirm={() => (asking === 'clear' ? clear() : analyse())}
-          onCancel={() => setAsking(null)}
+          onConfirm={guarded(() => (asking === 'clear' ? clear() : analyse()))}
+          onCancel={guarded(() => setAsking(null))}
         />
       ) : (
         <div className="flex flex-wrap gap-2">
-          <button type="button" className="btn btn-primary" onClick={() => (edited && request.trim() ? setAsking('analyse') : analyse())}>
+          <button type="button" className="btn btn-primary" onClick={guarded(() => (edited && request.trim() ? setAsking('analyse') : analyse()))}>
             <ScanText size={17} aria-hidden="true" /> Analyse
           </button>
-          <button type="button" className="btn btn-quiet" disabled={!request && !analysis} onClick={() => (edited ? setAsking('clear') : clear())}>
+          <button type="button" className="btn btn-quiet" disabled={!request && !analysis} onClick={guarded(() => (edited ? setAsking('clear') : clear()))}>
             <Eraser size={17} aria-hidden="true" /> Clear All
           </button>
           {!request && !analysis && (
-            <button type="button" className="btn text-brand underline underline-offset-4 hover:text-brand-deep" onClick={() => analyse(EXAMPLE_REQUEST)}>
+            <button type="button" className="btn text-brand underline underline-offset-4 hover:text-brand-deep" onClick={guarded(() => analyse(EXAMPLE_REQUEST))}>
               Try an example
             </button>
           )}

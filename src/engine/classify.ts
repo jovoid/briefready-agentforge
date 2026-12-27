@@ -10,18 +10,39 @@ export interface Context {
 }
 
 export function createContext(text: string): Context {
-  return { text, norm: matchable(text), sentences: segmentText(text), vague: detectVagueTerms(text) };
+  const norm = matchable(text);
+  const skipped = mailFurniture(norm);
+  const all = segmentText(text);
+  const kept = all.filter((s) => !skipped.some(([a, b]) => s.start >= a && s.start < b));
+  if (!kept.length) return { text, norm, sentences: all, vague: detectVagueTerms(text) };
+  const vague = detectVagueTerms(text).filter((h) => !skipped.some(([a, b]) => h.start >= a && h.start < b));
+  return { text, norm, sentences: kept, vague };
+}
+
+/**
+ * Address lines above an email and the line a phone adds below it. They are not
+ * part of the request. The subject is kept, because it can name the project.
+ */
+function mailFurniture(norm: string): Array<[number, number]> {
+  const out: Array<[number, number]> = [];
+  const block = /^(?:[ >]*(?:from|to|cc|bcc|sent|date|subject|reply-to):[^\n]*(?:\n|$)){2,}/gim;
+  for (const m of norm.matchAll(block)) {
+    if (!/^[ >]*(?:from|subject):/im.test(m[0])) continue;
+    for (const line of m[0].matchAll(/^[ >]*(?:from|to|cc|bcc|sent|date|reply-to):[^\n]*/gim)) out.push([m.index + line.index, m.index + line.index + line[0].length]);
+  }
+  for (const m of norm.matchAll(/^[ >]*(?:sent from my|sent via|sent from (?:outlook|mail|yahoo|gmail)|get outlook for)\b[^\n]*/gim)) out.push([m.index, m.index + m[0].length]);
+  return out;
 }
 
 /** The client asks for something. */
-const CUE = /\b(?:needs?|needed|want(?:s|ed)?|requires?|required|must|should|would like|'d like|'d love|would love|looking (?:for|to)|look for|please|add(?:ing)?|includ(?:e|es|ing)|integrate|redesign|re-?build|revamp|re-?do|set ?up|allow|let|enable|able to|has to|have to|planning (?:to|for)|interested in|hire|help (?:me|us)|will (?:need|have|include|show)|can (?:users?|customers?|you|we)|(?:users?|customers?|clients?|people|visitors?|students?|admins?|they|members?) can|keep it|(?:it|this|project)(?:'s| is| will be) (?:for )?an?|(?:'re|'m|are|am) (?:now )?(?:launching|building|creating|developing|making|planning)|prefer|expecting|features?:|deliverables?:|pages?:|scope:|requirements?:)/i;
+const CUE = /\b(?:needs?|needed|want(?:s|ed)?|requires?|required|must|should|would like|'d like|'d love|would love|looking (?:for|to)|look for|please|add(?:ing)?|includ(?:e|es|ing)|integrate|redesign|re-?build|revamp|re-?do|set ?up|allow|let|enable|able to|has to|have to|planning (?:to|for)|interested in|hire|help (?:me|us)|will (?:need|have|include|show)|can (?:users?|customers?|you|we)|(?:users?|customers?|clients?|people|visitors?|students?|admins?|they|members?) can|(?:don't|do not|never) (?:forget|skip|leave out)|keep it|(?:it|this|project)(?:'s| is| will be) (?:for )?an?|(?:'re|'m|are|am) (?:now )?(?:launching|building|creating|developing|making|planning)|prefer|expecting|features?:|deliverables?:|pages?:|scope:|requirements?:)/i;
 /** Building verbs are requests, unless the client describes their own trade. */
-const BUILD = /\b(?:build|create|design|develop|make|show|display|provide|deliver|update|improve|fix|launch|change|replace|remove)\b/i;
+const BUILD = /\b(?:build|create|design|develop|make|show|display|provide|deliver|update|improve|fix|launch(?! date)|change|replace|remove)\b/i;
 const OWN_TRADE = /\b(?:we|i|they|who|that|he|she|company|team|agency)\s+(?:also\s+|mainly\s+|usually\s+)?(?:build|create|design|develop|make|sell|offer|provide|deliver|show|display)\b/i;
 /** Background facts: what exists, what they do, what others have. */
 const BACKGROUND = /\b(?:(?:we|i)(?:'ve| have| already| currently| had| run| own| manage| operate| sell| offer| are|'re| am|'m| started| use| make| built)|i'm|already (?:have|has|got)|currently|(?:our|my|the) (?:current|existing|old|previous) |competitors?|used to|last (?:year|month|time)|previous(?:ly)?|(?:built|made)(?! (?:on|in|with|using|for|by)\b) |(?:hired|had) )/i;
 const REWORK = /\b(?:redesign|re-?build|revamp|refresh|update|improve|fix|migrate|redo)\b/i;
-const NEGATION = /\b(?:no need (?:for|of)|don't (?:need|want|require|add|include|have|use)|do not (?:need|want|require|add|include)|doesn't (?:need|have to)|does not need|not (?:need(?:ed)?|required|want|looking for|a|an|interested in)|without|avoid|exclud(?:e|ing)|instead of|rather than|skip(?: the)?|remov(?:e|ing)|get rid of|no)\b(?! (?:later|more|less|longer|rush|hurry|idea|problem|issue))/gi;
+const NEGATION = /\b(?:no need (?:for|of)|don't (?:need|want|require|add|include|have|use)|do not (?:need|want|require|add|include)|doesn't (?:need|have to)|does not need|not (?:need(?:ed)?|required|want|looking for|a|an|interested in)|without|avoid|exclud(?:e|ing)|instead of|rather than|(?<!n't |not |never )(?:skip(?: the)?|forget(?: about)?(?! (?:your )?password)|scrap|leave out|remov(?:e|ing)|get rid of)|no)\b(?! (?:later|more|less|longer|rush|hurry|idea|problem|issue))/gi;
 const POLITE_REQUEST = /^\W*(?:(?:hi|hello|hey|dear)\b[^,.!]{0,25}[,.!]?\s*)?(?:so |and |also )?(?:can|could|would|will) (?:you|u|someone|anyone)\b/i;
 
 /** "Need a site, maybe 5 pages?" asks about the pages, not about the site. */
@@ -115,7 +136,10 @@ export function hedgesFor(ctx: Context, sentence: Sentence, position: number): V
   return [];
 }
 
-function negationBefore(sentence: Sentence, position: number): number | null {
+/** "no contact form inside the blog": the blog is a place, not what is refused. */
+const PLACE = /\S\s+(?:in|inside|on|within|for|at)\s+(?:(?:the|our|my|a|an|this|that)\s+)?$/i;
+
+function negationBefore(sentence: Sentence, position: number): { start: number; place: boolean } | null {
   const clauses = sentence.clauses;
   let index = clauseIndexAt(sentence, position);
   let limit = position;
@@ -125,7 +149,7 @@ function negationBefore(sentence: Sentence, position: number): number | null {
     const found = [...before.matchAll(NEGATION)].filter((m) => !/^\s+(?:only|just|sure)\b/i.test(before.slice(m.index + m[0].length))).at(-1);
     if (found) {
       const between = before.slice(found.index + found[0].length);
-      return between.length <= 45 && !CUE.test(between) ? clause.start + found.index : null;
+      return between.length <= 45 && !CUE.test(between) ? { start: clause.start + found.index, place: PLACE.test(between) } : null;
     }
     if (index === 0 || (clause.joiner !== 'or' && clause.joiner !== 'and') || hasCue(before)) return null;
     index--;
@@ -151,13 +175,41 @@ function requestState(sentence: Sentence, position: number): 'requested' | 'back
 /** "A payment gateway is not needed": the refusal follows the item. */
 const NOT_NEEDED = /^[^,;.!?]{0,30}?\b(?:(?:is|are)(?: not|n't)|not|(?:do|does)(?: not|n't) (?:have to|need to) be) (?:really |currently )?(?:needed|required|necessary|wanted|included|a priority)\b/i;
 
+/** "Please confirm hosting" asks about hosting. It does not order it. */
+const ASKS_TO_CONFIRM = /^\W*(?:(?:please|pls|kindly|also|can you|could you)\s+)*(confirm|clarify|advise)\b/i;
+
+function askedToConfirm(ctx: Context, sentence: Sentence, position: number): VagueHit | null {
+  for (let i = clauseIndexAt(sentence, position); i >= 0; i--) {
+    const clause = sentence.clauses[i]!;
+    const m = ASKS_TO_CONFIRM.exec(clause.text);
+    if (m) {
+      const end = clause.start + m[0].length;
+      const start = end - m[1]!.length;
+      return end <= position ? { group: 'question', start, end, quote: ctx.text.slice(start, end) } : null;
+    }
+    if (hasCue(clause.text)) return null;
+  }
+  return null;
+}
+
+/** "keep payments out": the refusal goes round the item. */
+function keptOut(ctx: Context, start: number, end: number): { start: number; end: number } | null {
+  const lead = /\b(?:keep|leave)\s+(?:the\s+)?$/i.exec(ctx.norm.slice(Math.max(0, start - 12), start));
+  const out = /^\s+out\b(?!\s+of\b)/i.exec(ctx.norm.slice(end, end + 8));
+  return lead && out ? { start: start - lead[0].length, end: end + out[0].length } : null;
+}
+
 export function read(ctx: Context, sentence: Sentence, start: number, end = start): Reading {
   const refused = NOT_NEEDED.exec(ctx.norm.slice(end, Math.max(end, clauseAt(sentence, start).end)));
   if (refused) return { kind: 'excluded', start, end: end + refused[0].length };
   const hedges = hedgesFor(ctx, sentence, start);
-  if (hedges.length) return { kind: 'unclear', hits: hedges, why: explainHits(hedges) };
+  const out = keptOut(ctx, start, end);
+  if (hedges.length) return { kind: 'unclear', hits: hedges, why: explainHits(hedges) + (out ? ` It may be left out (“${ctx.text.slice(out.start, out.end)}”).` : '') };
   const negated = negationBefore(sentence, start);
-  if (negated !== null) return { kind: 'excluded', start: negated };
+  if (negated) return negated.place ? { kind: 'mention' } : { kind: 'excluded', start: negated.start };
+  if (out) return { kind: 'excluded', ...out };
+  const asked = askedToConfirm(ctx, sentence, start);
+  if (asked) return { kind: 'unclear', hits: [asked], why: explainHits([asked]) };
   const state = requestState(sentence, start);
   const asks = INTERROGATIVE.test(sentence.text) || clauseAt(sentence, start) === sentence.clauses.at(-1);
   if (sentence.isQuestion && asks && !POLITE_REQUEST.test(sentence.text) && state !== 'background') {
@@ -199,6 +251,8 @@ export function makeCandidate(
   let { start, end } = fields;
   while (start < end && /\s/.test(ctx.text[start]!)) start++;
   while (end > start && /\s/.test(ctx.text[end - 1]!)) end--;
+  // Never cut a quote just before its closing bracket.
+  if (ctx.text[end] === ')' && ctx.text.slice(start, end).lastIndexOf('(') > ctx.text.slice(start, end).lastIndexOf(')')) end++;
   if (start >= end) throw new Error('A finding needs evidence: empty quotation.');
   const quote = ctx.text.slice(start, end);
   return {

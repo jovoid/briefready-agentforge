@@ -30,11 +30,11 @@ It runs entirely in the browser, with no login, server or AI service.
 | 2. Impact-based question ranking, copied as one message | Delivered |
 | 3. Reliability testing and autosave | Delivered, except that the test requests are made up, not real |
 
-**1. Click-to-trace evidence.** Selecting a finding highlights its exact phrase inside the request and scrolls to it. Green marks Confirmed and amber marks Unclear. On a phone, a button returns to the finding. If the request has been edited since the analysis, tracing is switched off until it is analysed again, so a highlight can never point at the wrong words.
+**1. Click-to-trace evidence.** Selecting a finding highlights its exact phrase inside the request and scrolls to it. Green marks Confirmed and amber marks Unclear. On a phone, a button returns to the finding. If the request has been edited since the analysis, tracing is switched off until it is analysed again, so a highlight can never point at the wrong words. Escape or the close button removes it.
 
 ![Click-to-trace: the selected finding is highlighted in the client's own words](screenshots/round3/trace.png)
 
-**2. Impact-based question ranking.** Every question has a score from 0 to 3 for its effect on scope, deadline and cost. Questions are ordered by the total and show High, Medium or Low impact with the reason. One button copies the chosen questions as a single, polite message. The scores are our own judgement, kept in one readable file. They are not measured data.
+**2. Impact-based question ranking.** Every question has a score from 0 to 3 for its effect on scope, deadline and cost. Questions are ordered by the total and show High, Medium or Low impact with the reason. One button copies the chosen questions as a single, polite message, which can be previewed first. The tab also states how the questions account for every Unclear and Missing point. The scores are our own judgement, kept in one readable file. They are not measured data.
 
 ![Ranked questions, each with its impact and the reason](screenshots/round3/questions.png)
 
@@ -50,7 +50,12 @@ It runs entirely in the browser, with no login, server or AI service.
 | Approvals, refusals and more features recognised | For example "Principal gives the approval" and "I don't want a blog or a shop" |
 | Changes to an existing site recognised | They were listed as a whole new website |
 | Warning for text that is not English or not a request | Before, it showed twelve Missing results with no explanation |
-| Limit of 50,000 characters, with a clear message | Keeps the page responsive |
+| Deadlines without a year are Unclear, and the year is asked | "Before 15 January" was Confirmed although the year was never stated |
+| Every date and amount is kept, and conflicts are shown | With two dates or two budgets, only one was listed |
+| A decision with any open point is Unclear | Features showed Confirmed beside "maybe a blog" |
+| The three priority decisions stand apart, and so do pending checklist items | Shows what to settle first, and what is not agreed yet |
+| Protection against double-clicks | A double-click on Remove deleted two items |
+| Limit of 50,000 characters, with a clear message | In our test, 50,000 characters took less than one second to analyse on a laptop |
 | Undo for a removed checklist item | Prevents accidental loss |
 | Next-step buttons, and an example that runs in one click | The main journey needs no explanation |
 | Recovery screen for unexpected errors | Replaces a blank page |
@@ -62,9 +67,9 @@ It runs entirely in the browser, with no login, server or AI service.
 |---|---|
 | Request | Paste or type; one-click example; character count; messages for empty, too long, unreadable and changed text |
 | Review | Status for twelve project decisions; findings with quotation, position and explanation; filter by status; click-to-trace |
-| Questions | One for each gap; ranked by impact with a reason; edit; include or leave out; copy as one message |
+| Questions | Cover every Unclear and Missing point, with the count shown; ranked by impact with a reason; edit; include or leave out; preview; copy as one message |
 | Brief | 14 standard sections written from Confirmed findings only; milestones and refusals when present; edit; copy |
-| Checklist | Tick, edit, add, remove, undo; copy |
+| Checklist | Tick, edit, add, remove, undo; pending items listed apart until marked agreed; copy |
 | Saving | Automatic in this browser; restored after a refresh; removed by Clear All |
 | Safety | Asks before replacing or clearing edits; reports failed copies and failed saving |
 | Privacy | The browser blocks every network connection after the page loads |
@@ -89,11 +94,11 @@ BriefReady is a single static page. The analysis engine contains no interface co
 2. Extractors look for deadlines, scope, budget, design, content, hosting and other decisions.
 3. Each match is read in context as a request, a doubt, a refusal, a question or background.
 4. Every quotation is checked against the original text. If one does not match, the analysis stops.
-5. The brief and checklist are written from Confirmed findings only. Every gap becomes a question.
+5. The brief and checklist are written from Confirmed findings only. Questions cover every Unclear and Missing point: related points share one question, and a point already settled by a stated date needs none.
 
 **Tracing.** An identical, invisible copy of the text sits behind the input box and carries the highlight. The text stays editable and is never changed.
 
-**Autosave.** Only the request and the user's edits are stored. Findings are worked out again on loading, so restored evidence passes the same check as new evidence. Damaged data gives a clean start.
+**Autosave.** The request, the text that was analysed, the brief, checklist and questions, and the open tab are stored in the browser. Findings are not stored. They are worked out again on loading, so restored evidence passes the same check as new evidence. Damaged data gives a clean start.
 
 **Technology.** React 19, TypeScript 7 for the engine, Vite 8, Tailwind CSS 4, Vitest 5. Hosted on Vercel.
 
@@ -104,13 +109,15 @@ BriefReady is a single static page. The analysis engine contains no interface co
 | Unit, engine and state tests | {{tests}} passed, 0 failed |
 | TypeScript check | No errors |
 | Production build | Succeeded |
-| Browser check of the whole journey | {{e2e}} passed, on both the local production build and the live website |
+| Browser check of the whole journey | {{e2e}} passed, on {{checkedOn}} |
 
 **The 20 new requests.** They include an app, a tender, a video, chat messages without punctuation, refusals and changes of mind. The Round 2 engine gave at least one wrong answer for 12 of the 20. After the fixes, all 20 give the expected answers.
 
 **A second batch.** To check that the fixes were not tuned only to those 20, we tried 12 more messages. Six produced a false Confirmed fact. For example, "remove the blog" was read as a request for a blog. We fixed these and added them as permanent tests. This shows that new wording can still cause mistakes.
 
-**What the browser check covers.** It uses real mouse, keyboard and clipboard events for the main journey, every highlight, refreshing, repeated clicks, damaged and blocked storage, unreadable and oversized text, five screen widths and network activity.
+**Testing by a second team member.** A team member tested the live website on desktop and mobile with 10 new made-up messages, and wrote 20 stress requests without looking at the engine's word lists. This exposed lost budget amounts such as "₹1.2L", missing event dates, and "replace the green theme" being Confirmed as green. The errors we reproduced were fixed, and the 20 stress requests are now permanent tests. A repeated-text message that froze an earlier version is also covered.
+
+**What the browser check covers.** It uses real mouse, keyboard and clipboard events for the main journey, every highlight, refreshing, repeated clicks and double-clicks, damaged and blocked storage, unreadable and oversized text, five screen widths and network activity.
 
 **Not tested.** No client or outside user has tested the product, and no screen-reader user has checked it. The browser check runs in Chrome or Edge only.
 

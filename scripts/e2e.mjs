@@ -90,10 +90,15 @@ const until = async (expression, what) => {
 const viewport = (width, height) => send('Emulation.setDeviceMetricsOverride', { width, height, deviceScaleFactor: 1, mobile: width < 700 });
 
 const byText = (text, scope = 'button,a') => `[...document.querySelectorAll(${JSON.stringify(scope)})].find((e) => e.textContent.trim().startsWith(${JSON.stringify(text)}))`;
-async function click(target) {
+// The app ignores a second click on these buttons for a moment, because they move.
+let guardedAt = 0;
+async function click(target, times = 1) {
   await until(`Boolean(${target})`, target);
   const p = await evaluate(`(() => { const e = ${target}; e.scrollIntoView({ block: 'center' }); const r = e.getBoundingClientRect(); return { x: r.x + r.width / 2, y: r.y + r.height / 2 }; })()`);
-  for (const type of ['mousePressed', 'mouseReleased']) await send('Input.dispatchMouseEvent', { type, ...p, button: 'left', clickCount: 1 });
+  const guarded = await evaluate(`(() => { const e = ${target}; return Boolean(e.closest('main > section:first-child') || /^(?:Remove: |Mark agreed)/.test(e.getAttribute('aria-label') ?? e.textContent)); })()`);
+  if (guarded) await new Promise((r) => setTimeout(r, Math.max(0, guardedAt + 400 - Date.now())));
+  for (let n = 1; n <= times; n++) for (const type of ['mousePressed', 'mouseReleased']) await send('Input.dispatchMouseEvent', { type, ...p, button: 'left', clickCount: n });
+  if (guarded) guardedAt = Date.now();
 }
 const key = async (name, code, modifiers = 0) => {
   for (const type of ['keyDown', 'keyUp']) await send('Input.dispatchKeyEvent', { type, key: name, code: name.length === 1 ? `Key${name.toUpperCase()}` : name, windowsVirtualKeyCode: code, modifiers, ...(name === 'Enter' && type === 'keyDown' ? { text: '\r' } : {}) });
@@ -132,6 +137,8 @@ try {
     await send('Page.navigate', { url });
     await until(`document.title.startsWith('BriefReady') && Boolean(${q('#request')})`, 'the application');
   });
+  // Nothing else can be checked without the page, so do not wait for each step.
+  if (!results[0][1]) throw new Error(`Could not open ${url}`);
   await step('Empty input is rejected with a message', async () => {
     await click(byText('Analyse'));
     await until(`${q('[role=alert]')}?.textContent.includes('Paste a client request first')`, 'validation message');
@@ -172,6 +179,10 @@ try {
     await shot('trace');
     await click(q('[aria-label="Remove highlight"]'));
     await until(`!${q('mark')}`, 'highlight removed');
+    await click(q(`#${ids[0]}`));
+    await until(`Boolean(${q('mark')})`, 'highlight');
+    await key('Escape', 27);
+    await until(`!${q('mark')}`, 'highlight removed with Escape');
   });
   await step('A phrase far down a long request is scrolled into view', async () => {
     const long = `${'Hello there, this is some background about us.\n'.repeat(120)}We need a website with a contact form.`;
@@ -227,7 +238,27 @@ try {
     await click(byText('Copy checklist'));
     await until(`${q('[role=tabpanel] [role=status]')}.textContent.includes('Copied')`, 'copy feedback');
     const copied = await clipboard();
-    expect(copied === 'DELIVERABLES CHECKLIST\n\n[x] Website\n[ ] Edited item\n[ ] Contact form\n[ ] Other features: To be confirmed\n[ ] Added item', `Copied: ${copied}`);
+    expect(copied === 'DELIVERABLES CHECKLIST\n\n[x] Website\n[ ] Edited item\n[ ] Added item\n\nPENDING CLIENT CONFIRMATION\n\n- Pages or screens: To be confirmed\n- Other features: To be confirmed', `Copied: ${copied}`);
+  });
+  await step('Pending items stay apart until the user marks them agreed', async () => {
+    const pending = `document.querySelectorAll('[aria-labelledby=pending-title] li')`;
+    expect((await evaluate(`${pending}.length`)) === 2 && !(await evaluate(`Boolean(${q('[aria-labelledby=pending-title] input')})`)), 'Pending items are not listed apart.');
+    await type(`${pending}[0].querySelector('textarea')`, 'Pages: Home, Menu');
+    await click(byText('Mark agreed'));
+    await until(`${pending}.length === 1 && [...document.querySelectorAll('[role=tabpanel] input[type=checkbox]')].some((e) => e.ariaLabel === 'Mark complete: Pages: Home, Menu')`, 'agreed item');
+  });
+  await step('A double-click removes one item and never confirms Clear All', async () => {
+    const rows = `document.querySelectorAll('[role=tabpanel] li')`;
+    const before = await evaluate(`${rows}.length`);
+    await click(`${rows}[1].querySelector('[title="Remove item"]')`, 2);
+    await new Promise((r) => setTimeout(r, 150));
+    expect((await evaluate(`${rows}.length`)) === before - 1, 'A double-click did not remove exactly one item.');
+    await click(byText('Undo'));
+    await until(`${rows}.length === ${before}`, 'restored item');
+    await click(byText('Clear All'), 2);
+    await until(`Boolean(${q('[role=alertdialog]')})`, 'confirmation');
+    expect((await evaluate(`${q('#request')}.value`)) === REQUEST, 'A double-click cleared the work.');
+    await click(byText('Keep my edits'));
   });
   await step('Questions are ranked, edited, left out and copied as one message', async () => {
     await tab('Questions');
@@ -238,10 +269,12 @@ try {
     await click(`document.querySelectorAll('[role=tabpanel] input[type=checkbox]')[1]`);
     await until(`!document.querySelectorAll('[role=tabpanel] input[type=checkbox]')[1].checked`, 'question left out');
     const left = await evaluate(`document.querySelectorAll('[role=tabpanel] textarea')[1].value`);
+    await click(byText('Preview message'));
+    const preview = await evaluate(`${q('#message-preview p')}.textContent`);
     await click(byText('Copy as one message'));
     await until(`[...document.querySelectorAll('[role=tabpanel] [role=status]')].some((e) => e.textContent.includes('Copied'))`, 'copy feedback');
     const copied = await clipboard();
-    expect(copied.startsWith('Hi,') && copied.includes('\n1. Edited question?\n2. ') && copied.includes(`\n${levels.length - 1}. `) && !copied.includes(left) && copied.endsWith('Thank you!'), `Copied: ${copied}`);
+    expect(copied.startsWith('Hi,') && copied.includes('\n1. Edited question?\n2. ') && copied.includes(`\n${levels.length - 1}. `) && !copied.includes(left) && copied.endsWith('Thank you!') && copied === preview, `Copied: ${copied}`);
   });
   await step('A refresh keeps the request, every edit and the open tab', async () => {
     const reload = async () => { await evaluate('window.__old = true'); await send('Page.reload'); await until(`!window.__old && Boolean(${q('#request')})`, 'reloaded page'); };

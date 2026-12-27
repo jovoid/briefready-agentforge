@@ -2,7 +2,7 @@
  * Builds docs/BriefReady_Round3_Report.pdf from docs/ROUND3_REPORT.md using an
  * installed Chrome or Edge. Links come from docs/links.json.
  *
- *   npm run report -- <tests passed> <browser checks passed>
+ *   npm run report -- <tests passed> <browser checks passed> ["where they ran"]
  */
 import { execFileSync } from 'node:child_process';
 import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
@@ -11,12 +11,12 @@ import { join, resolve } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 
 const docs = fileURLToPath(new URL('../docs/', import.meta.url));
-const [tests, e2e] = process.argv.slice(2);
+const [tests, e2e, checkedOn = 'the local production build'] = process.argv.slice(2);
 if (!tests || !e2e) throw new Error('Pass the actual results, for example: npm run report -- 250 "20 of 20"');
 const browser = [process.env.BROWSER_PATH, 'C:/Program Files/Google/Chrome/Application/chrome.exe', 'C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe', 'C:/Program Files/Microsoft/Edge/Application/msedge.exe', '/usr/bin/google-chrome', '/usr/bin/chromium'].find((p) => p && existsSync(p));
 if (!browser) throw new Error('No Chrome or Edge found. Set BROWSER_PATH.');
 
-const values = { ...JSON.parse(readFileSync(join(docs, 'links.json'), 'utf8')), tests, e2e };
+const values = { ...JSON.parse(readFileSync(join(docs, 'links.json'), 'utf8')), tests, e2e, checkedOn };
 const source = readFileSync(join(docs, 'ROUND3_REPORT.md'), 'utf8').replace(/\{\{(\w+)\}\}/g, (_, k) => values[k]);
 
 const escape = (s) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');

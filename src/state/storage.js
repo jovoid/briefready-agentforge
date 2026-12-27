@@ -27,10 +27,14 @@ export function loadState(store = defaultStore()) {
     if (typeof saved.analysed !== 'string' || isEmptyRequest(saved.analysed)) return base;
     if (!isList(saved.brief, 'value') || !isList(saved.checklist, 'text') || !isList(saved.questions, 'text')) return base;
     const analysis = analyse(saved.analysed);
+    const tab = TABS.includes(saved.tab) ? saved.tab : 'review';
+    // Nothing was edited: use what the current rules say, even after an update.
+    if (saved.edited !== true) return { ...base, analysis, brief: analysis.brief, checklist: analysis.checklist, questions: analysis.questions, tab };
     // Labels, status and impact come from the fresh analysis, never from storage.
-    const questions = saved.questions.flatMap((q) => {
-      const fresh = analysis.questions.find((f) => f.id === q.id);
-      return fresh ? [{ ...fresh, text: q.text, include: q.include !== false }] : [];
+    // An edit returns only to the question it was made on, never to another one.
+    const questions = analysis.questions.map((fresh) => {
+      const own = saved.questions.find((q) => q.from === fresh.text);
+      return own ? { ...fresh, text: own.text, include: own.include !== false } : fresh;
     });
     const brief = analysis.brief.map((s) => ({ ...s, value: saved.brief.find((b) => b.id === s.id)?.value ?? s.value }));
     return {
@@ -38,10 +42,10 @@ export function loadState(store = defaultStore()) {
       analysis,
       brief,
       checklist: saved.checklist.map((i) => ({ id: i.id, text: i.text, done: i.done === true, unresolved: i.unresolved === true })),
-      questions: questions.length === analysis.questions.length ? questions : analysis.questions,
-      edited: saved.edited === true,
+      questions,
+      edited: true,
       nextId: Number.isSafeInteger(saved.nextId) && saved.nextId > 0 ? saved.nextId : 1 + saved.checklist.length,
-      tab: TABS.includes(saved.tab) ? saved.tab : 'review',
+      tab,
     };
   } catch {
     return initialState;
@@ -55,7 +59,9 @@ export function saveState(state, store = defaultStore()) {
       store.removeItem(STORAGE_KEY);
       return true;
     }
-    const { request, analysis, brief, checklist, questions, edited, nextId, tab } = state;
+    const { request, analysis, brief, checklist, edited, nextId, tab } = state;
+    // The generated wording is kept too, so an edit can find its question again.
+    const questions = state.questions.map((q) => ({ id: q.id, text: q.text, include: q.include, from: analysis?.questions.find((f) => f.id === q.id)?.text }));
     store.setItem(STORAGE_KEY, JSON.stringify({ request, analysed: analysis?.text ?? null, brief, checklist, questions, edited, nextId, tab }));
     return true;
   } catch {

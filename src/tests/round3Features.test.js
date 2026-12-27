@@ -57,6 +57,15 @@ describe('question ranking', () => {
   });
 });
 
+describe('pending checklist items', () => {
+  it('become agreed only when the user says so', () => {
+    const { id } = analysed.checklist.find((i) => i.unresolved);
+    const typed = reducer(analysed, { type: 'editItem', id, text: 'Pages: Home and Contact' });
+    expect(typed.checklist.find((i) => i.id === id).unresolved).toBe(true);
+    expect(reducer(typed, { type: 'agreeItem', id }).checklist.find((i) => i.id === id)).toMatchObject({ unresolved: false, done: false });
+  });
+});
+
 describe('autosave', () => {
   const edited = run([
     { type: 'editBrief', id: 'title', value: 'My title' },
@@ -78,6 +87,24 @@ describe('autosave', () => {
     saveState(edited, store);
     const s = reducer(loadState(store), { type: 'addItem', text: 'Another' });
     expect(new Set(s.checklist.map((i) => i.id)).size).toBe(s.checklist.length);
+  });
+  it('never attaches an edit to a different question after an update', () => {
+    const store = memory();
+    saveState(edited, store);
+    const saved = JSON.parse(store.getItem(STORAGE_KEY));
+    saved.questions[0].from = 'A question the rules no longer ask';
+    store.setItem(STORAGE_KEY, JSON.stringify(saved));
+    const restored = loadState(store);
+    expect(restored.questions[0]).toEqual(edited.analysis.questions[0]);
+    expect(restored.questions[1].include).toBe(false);
+  });
+  it('shows what the current rules say when nothing was edited', () => {
+    const store = memory();
+    saveState(analysed, store);
+    const saved = JSON.parse(store.getItem(STORAGE_KEY));
+    saved.brief[0].value = 'Written by older rules';
+    store.setItem(STORAGE_KEY, JSON.stringify(saved));
+    expect(loadState(store)).toEqual(analysed);
   });
   it('saves a request that has not been analysed', () => {
     const store = memory();

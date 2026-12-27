@@ -61,6 +61,8 @@ export function reducer(state, action) {
       if (index < 0) return state;
       return { ...state, edited: true, removed: { item: state.checklist[index], index }, checklist: state.checklist.filter((i) => i.id !== action.id) };
     }
+    case 'agreeItem':
+      return { ...state, edited: true, checklist: patch(state.checklist, action.id, { unresolved: false }) };
     case 'undoRemove':
       if (!state.removed) return state;
       return { ...state, removed: null, checklist: state.checklist.toSpliced(state.removed.index, 0, state.removed.item) };

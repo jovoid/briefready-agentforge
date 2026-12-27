@@ -13,7 +13,7 @@ export default function App() {
   const [otherTab, setOtherTab] = useState(false);
   const input = useRef(null);
   const panel = useRef(null);
-  const { analysis } = state;
+  const { analysis, trace } = state;
 
   useEffect(() => setSaved(saveState(state)), [state]);
 
@@ -22,6 +22,16 @@ export default function App() {
     window.addEventListener('storage', onStorage);
     return () => window.removeEventListener('storage', onStorage);
   }, []);
+
+  // Escape ends the highlight from anywhere, except where it cancels a question.
+  useEffect(() => {
+    if (!trace) return undefined;
+    const onKeyDown = (e) => {
+      if (e.key === 'Escape' && !e.isComposing && !e.target.closest?.('[role=alertdialog]')) dispatch({ type: 'trace', id: trace });
+    };
+    document.addEventListener('keydown', onKeyDown);
+    return () => document.removeEventListener('keydown', onKeyDown);
+  }, [trace]);
 
   // On stacked layouts new results start below the fold, so bring them up.
   // A session restored after a refresh stays where it is.

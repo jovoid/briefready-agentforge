@@ -1,6 +1,7 @@
-import { FEATURE_UNCLEAR, MISSING_QUESTIONS, PAGES_UNCLEAR, UNCLEAR_QUESTIONS } from '../data/questionBank';
+import { DEADLINE_YEAR, EVENT_DATE, EVENT_DATES, FEATURE_UNCLEAR, MISSING_QUESTIONS, OTHER_DATE, PAGES_UNCLEAR, UNCLEAR_QUESTIONS } from '../data/questionBank';
 import { HOSTED_ONLY, IMPACT, NOT_HOSTED } from '../data/impact';
-import type { EvidenceFinding, Finding, Impact, ImpactLevel, Question } from './types';
+import { isStatedDate } from './extractors/schedule';
+import type { EvidenceFinding, Finding, Impact, ImpactLevel, Question, QuestionCoverage } from './types';
 
 const tidy = (quote: string) => quote.replace(/\s+/g, ' ').replace(/[.,;:!?]+$/, '');
 const quoteList = (findings: EvidenceFinding[]) => {
@@ -36,33 +37,57 @@ function rank(drafts: Draft[], findings: Finding[]): Question[] {
     .map((q, i) => ({ ...q, id: `q${i + 1}` }));
 }
 
-/** One question for each gap, most important first. */
-export function generateQuestions(findings: Finding[]): Question[] {
-  const questions: Draft[] = [];
+/** One question for each gap, or group of related gaps, most important first. */
+export function generateQuestions(findings: Finding[]): { questions: Question[]; coverage: QuestionCoverage } {
+  const drafts: Draft[] = [];
+  let superseded = 0;
   const slots = [...new Set(findings.map((f) => f.slot))];
   for (const slot of slots) {
     const own = findings.filter((f) => f.slot === slot);
     const unclear = own.filter((f): f is EvidenceFinding => f.status === 'unclear');
     const ask = (group: EvidenceFinding[], template: string) => {
-      if (group.length) questions.push({ slot, reason: 'unclear', text: template.replace('{quotes}', quoteList(group)), findingIds: group.map((f) => f.id) });
+      if (group.length) drafts.push({ slot, reason: 'unclear', text: template.replace('{quotes}', () => quoteList(group)), findingIds: group.map((f) => f.id) });
     };
     if (slot === 'features') for (const f of unclear) ask([f], FEATURE_UNCLEAR);
     else if (slot === 'context') for (const f of unclear) ask([f], UNCLEAR_QUESTIONS.context);
     else if (slot === 'deliverables') {
       ask(unclear.filter((f) => f.kind !== 'pages'), UNCLEAR_QUESTIONS.deliverables);
       ask(unclear.filter((f) => f.kind === 'pages'), PAGES_UNCLEAR);
-    } else {
-      // A firm date answers "ASAP": asking again would repeat a settled point.
-      const dated = own.some((f) => f.status === 'confirmed' && f.kind === 'date');
-      ask(slot === 'deadline' && dated ? unclear.filter((f) => f.kind === 'other-date') : unclear, slot === 'deadline' && dated ? 'You mentioned {quotes}. What is due on that date?' : UNCLEAR_QUESTIONS[slot]);
-    }
+    } else if (slot === 'deadline' && own.some(isStatedDate)) {
+      // A stated date answers "ASAP": asking again would repeat a settled point.
+      const groups: Array<[string[], string]> = [[['yearless'], DEADLINE_YEAR], [['partial', 'date'], UNCLEAR_QUESTIONS.deadline], [['other-date'], OTHER_DATE]];
+      for (const [kinds, template] of groups) ask(unclear.filter((f) => kinds.includes(f.kind)), template);
+      const stated = own.find((f): f is EvidenceFinding => f.status !== 'missing' && isStatedDate(f))!;
+      const events = unclear.filter((f) => f.kind === 'mentioned');
+      ask(events, (events.length > 1 ? EVENT_DATES : EVENT_DATE).replace('{deadline}', () => quoteList([stated])));
+      const asked = new Set(drafts.flatMap((q) => q.findingIds));
+      superseded += unclear.filter((f) => !asked.has(f.id)).length;
+    } else ask(unclear, UNCLEAR_QUESTIONS[slot]);
     for (const f of own) {
       if (f.status !== 'missing') continue;
       const text = MISSING_QUESTIONS[`${slot}.${f.kind}`];
-      if (text) questions.push({ slot, reason: 'missing', text, findingIds: [f.id] });
+      if (text) drafts.push({ slot, reason: 'missing', text, findingIds: [f.id] });
     }
   }
-  return rank(questions, findings);
+  const count = (status: Finding['status']) => findings.filter((f) => f.status === status).length;
+  const [unclear, missing] = [count('unclear'), count('missing')];
+  const questions = rank(drafts, findings);
+  const merged = questions.reduce((n, q) => n + q.findingIds.length - 1, 0);
+  return {
+    questions,
+    coverage: { unclear, missing, gaps: unclear + missing, questions: questions.length, merged, superseded },
+  };
+}
+
+/** States exactly how the questions relate to the gaps, e.g. "12 questions for 14 ...". */
+export function coverageToText({ gaps, questions, merged, superseded }: QuestionCoverage): string {
+  if (!gaps) return 'No questions to ask. All twelve decisions are settled in this request.';
+  const plural = (n: number, word: string) => `${n} ${word}${n === 1 ? '' : 's'}`;
+  const notes = [
+    merged ? `${merged} ${merged === 1 ? 'shares' : 'share'} a question with a related point` : '',
+    superseded ? `${superseded} ${superseded === 1 ? 'needs' : 'need'} no question because a date is stated` : '',
+  ].filter(Boolean);
+  return `${plural(questions, 'question')} for ${plural(gaps, 'Unclear or Missing point')}${notes.length ? `: ${notes.join(', and ')}` : ''}.`;
 }
 
 /** One message, ready to send. Questions left out or emptied are skipped. */

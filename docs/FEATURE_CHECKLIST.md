@@ -1,6 +1,6 @@
 # Feature completion checklist
 
-Checked on 27 December 2026 against the production build, served locally, and the live website.
+Checked on 27 December 2026 against the production build, served locally.
 "Test" means the Vitest suite. "Browser" means `npm run e2e`.
 
 ## Round 3 improvements
@@ -10,7 +10,7 @@ Checked on 27 December 2026 against the production build, served locally, and th
 | 1. Click-to-trace evidence | Complete | Test, browser |
 | 2. Impact-based question ranking, copied as one message | Complete | Test, browser |
 | 3. Autosave | Complete | Test, browser |
-| 3. Reliability testing on 15 to 20 varied requests | Complete with 20 made-up requests. No real client requests were collected | Test |
+| 3. Reliability testing on 15 to 20 varied requests | Complete with 20 made-up requests, and 20 more stress requests written by a team member. No real client requests were collected | Test |
 
 ## All features
 
@@ -24,9 +24,14 @@ Checked on 27 December 2026 against the production build, served locally, and th
 | Filter findings by status | Browser |
 | Highlight a finding in the request; switched off when the text has changed | Test, browser |
 | Questions ranked by impact, with a reason | Test, browser |
+| Count of how the questions cover every Unclear and Missing point | Test |
+| Preview of the message, identical to the copied text | Browser |
 | Edit, include or leave out questions; copy as one message | Test, browser |
 | Brief from Confirmed findings only; every section editable; copy | Test, browser |
 | Checklist: tick, edit, add, remove, undo, copy | Test, browser |
+| Pending checklist items listed apart until marked agreed | Test, browser |
+| Double-clicks remove one item and never confirm Clear All | Browser |
+| Every date and budget amount kept; a missing year is asked | Test |
 | Work kept after a refresh, including the open tab | Test, browser |
 | Clear All removes the work and the saved copy | Test, browser |
 | Damaged, full or blocked storage handled | Test, browser |

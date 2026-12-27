@@ -12,7 +12,7 @@ const EMPTY = {
   review: 'Each point in the request appears here as Confirmed, Unclear or Missing, with the client’s exact words as evidence.',
   brief: 'A draft brief appears here, written only from what the client confirmed. You can edit every field.',
   checklist: 'Confirmed deliverables and features appear here as a list you can tick, edit and extend.',
-  questions: 'Questions to send back to the client appear here, one for each gap, with the most important first.',
+  questions: 'Questions to send back to the client appear here. They cover every Unclear and Missing point, with the most important first.',
 };
 
 export default function OutputTabs({ state, dispatch, panelRef }) {
@@ -52,7 +52,7 @@ export default function OutputTabs({ state, dispatch, panelRef }) {
             <p className="max-w-sm text-soft">{EMPTY[tab]}</p>
           </div>
         ) : tab === 'review' ? <ReviewPanel state={state} dispatch={dispatch} onQuestions={() => next('questions')} />
-          : tab === 'questions' ? <div className="space-y-5"><QuestionsPanel questions={state.questions} dispatch={dispatch} /><NextStep onClick={() => next('brief')}>Next: the draft brief</NextStep></div>
+          : tab === 'questions' ? <div className="space-y-5"><QuestionsPanel questions={state.questions} coverage={analysis.coverage} dispatch={dispatch} /><NextStep onClick={() => next('brief')}>Next: the draft brief</NextStep></div>
           : tab === 'brief' ? <div className="space-y-5"><BriefEditor brief={state.brief} dispatch={dispatch} /><NextStep onClick={() => next('checklist')}>Next: the checklist</NextStep></div>
           : <ChecklistEditor checklist={state.checklist} removed={state.removed} dispatch={dispatch} />}
       </div>

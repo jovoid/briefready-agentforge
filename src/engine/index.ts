@@ -9,7 +9,7 @@ import type { AnalysisResult, Finding } from './types';
 export { checkInput } from './checkInput';
 export { briefToText, TO_BE_CONFIRMED } from './generateBrief';
 export { checklistToText } from './generateChecklist';
-export { questionsToText } from './generateQuestions';
+export { coverageToText, questionsToText } from './generateQuestions';
 export type * from './types';
 
 /** No quote, no fact: stops the analysis rather than show unproven evidence. */
@@ -33,5 +33,5 @@ export function analyse(text: string): AnalysisResult {
   const { candidates, gaps } = extract(createContext(text));
   const findings = resolveFindings(candidates, gaps);
   assertEvidence(text, findings);
-  return { text, findings, slots: summariseSlots(findings), brief: generateBrief(findings), checklist: generateChecklist(findings), questions: generateQuestions(findings) };
+  return { text, findings, slots: summariseSlots(findings), brief: generateBrief(findings), checklist: generateChecklist(findings), ...generateQuestions(findings) };
 }

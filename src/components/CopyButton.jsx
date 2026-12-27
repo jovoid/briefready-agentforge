@@ -5,12 +5,16 @@ import { copyText } from '../state/copyText.js';
 export default function CopyButton({ label, getText, disabled = false }) {
   const [result, setResult] = useState(null);
   const timer = useRef(0);
+  const busy = useRef(false);
   useEffect(() => () => clearTimeout(timer.current), []);
 
   const copy = async () => {
+    if (busy.current) return;
+    busy.current = true;
     clearTimeout(timer.current);
     setResult(null);
     const ok = await copyText(getText());
+    busy.current = false;
     setResult(ok ? 'done' : 'failed');
     timer.current = setTimeout(() => setResult(null), ok ? 4000 : 10000);
   };

@@ -1,4 +1,6 @@
-import { questionsToText } from '../engine/index.ts';
+import { useState } from 'react';
+import { ChevronDown, ChevronRight } from 'lucide-react';
+import { coverageToText, questionsToText } from '../engine/index.ts';
 import AutoTextarea from './AutoTextarea.jsx';
 import CopyButton from './CopyButton.jsx';
 import StatusBadge from './StatusBadge.jsx';
@@ -9,16 +11,26 @@ const LEVELS = {
   low: ['Low impact', 'border border-line text-soft'],
 };
 
-export default function QuestionsPanel({ questions, dispatch }) {
-  if (!questions.length) return <p className="text-soft">No questions to ask. All twelve decisions are settled in this request.</p>;
+export default function QuestionsPanel({ questions, coverage, dispatch }) {
+  const [preview, setPreview] = useState(false);
+  if (!questions.length) return <p className="text-soft">{coverageToText(coverage)}</p>;
+  const message = questionsToText(questions);
+  const Chevron = preview ? ChevronDown : ChevronRight;
   const ready = questions.filter((q) => q.include && q.text.trim()).length;
   return (
     <div className="space-y-4">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <p className="max-w-prose text-sm text-soft">Most important first, by effect on scope, deadline and cost. Edit any question, and untick the ones you do not want to send.</p>
-        <CopyButton label="Copy as one message" disabled={!ready} getText={() => questionsToText(questions)} />
+        <CopyButton label="Copy as one message" disabled={!ready} getText={() => message} />
       </div>
-      <p className="text-sm font-medium tabular-nums">{ready} of {questions.length} questions in the message</p>
+      <p className="text-sm text-soft">{coverageToText(coverage)}</p>
+      <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
+        <p className="text-sm font-medium tabular-nums">{ready} of {questions.length} questions in the message</p>
+        <button type="button" className="btn btn-quiet" aria-expanded={preview} aria-controls="message-preview" onClick={() => setPreview(!preview)}><Chevron size={16} aria-hidden="true" /> Preview message</button>
+      </div>
+      <div id="message-preview" role="region" aria-label="Message preview" hidden={!preview} className="rounded-md border border-line bg-canvas p-4">
+        <p className="text-sm break-words whitespace-pre-wrap">{message || 'No question is selected, so there is nothing to send.'}</p>
+      </div>
       <ol className="space-y-4">
         {questions.map((q, i) => {
           const [label, style] = LEVELS[q.level];

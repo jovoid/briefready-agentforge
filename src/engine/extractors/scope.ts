@@ -71,6 +71,15 @@ function classifyMatches(ctx: Context, sentence: Sentence, matches: Match[], slo
   return out;
 }
 
+/** "Our team will supply the Figma designs": theirs to give, not ours to make. */
+const SUPPLIES = /\b(?:we|i|my \w+|our (?:[\w-]+ ){0,2}[\w-]+)(?:'ll| will| can)\s+(?:also\s+)?(?:send|share|provide|supply|give|upload|email)\b[^.;]*$/i;
+
+function isSupplied(ctx: Context, s: Sentence, start: number): boolean {
+  const m = SUPPLIES.exec(ctx.norm.slice(s.start, start));
+  const clause = clauseAt(s, start);
+  return m !== null && (clause.start <= s.start + m.index || !hasCue(clause.text));
+}
+
 const OWNED = /\b(?:our|my|the|existing|current)\s+(?:\w+\s+)?$/i;
 const SENDING = /\b(?:we|i)(?:'ll| will| can|'ve| have)\b[^.;]*$/i;
 
@@ -80,6 +89,7 @@ export function extractDeliverables(ctx: Context): Candidate[] {
     const matches = matchTerms(s, DELIVERABLE_TERMS).filter((m) => {
       const before = ctx.norm.slice(s.start, m.start);
       if (m.term.skipIfOwned && (OWNED.test(before) || SENDING.test(clauseAt(s, m.start).text.slice(0, m.start - clauseAt(s, m.start).start)))) return false;
+      if (isSupplied(ctx, s, m.start)) return false;
       // "our website is slow" describes a site that exists.
       if (/\b(?:our|my|the) (?:current |existing |old |present )?$/i.test(before) && /^\s+(?:is|isn't|looks|was|has|keeps|gets|feels|crashes|doesn't)\b/i.test(ctx.norm.slice(m.end, s.end)) && !hasCue(s.text)) return false;
       // Reference sites and apps are examples, not deliverables.
@@ -106,9 +116,12 @@ export function extractDeliverables(ctx: Context): Candidate[] {
 }
 
 const NUMBER = '(?:\\d{1,3}|one|two|three|four|five|six|seven|eight|nine|ten|twelve|fifteen|twenty)';
-const PAGE_COUNT = new RegExp(`(?<![\\w.])(?:(${NUMBER})\\s?(?:-|–|to|or)\\s?)?(${NUMBER})[\\s-]*(?:\\w+ )?(pages?|screens?)\\b`, 'gi');
+const PAGE_COUNT = new RegExp(`(?<![\\w.])(?:(${NUMBER})\\s?(?:-|–|to|or)\\s?)?(${NUMBER})[\\s-]*(?:(?!per )\\w+ )?(pages?|screens?)\\b`, 'gi');
 const VAGUE_PAGES = /\b(?:a few|some|several|lots of|a lot of|many|a couple of|multiple)\s+(?:\w+\s+)?(?:pages|screens)\b/gi;
 const PAGE = `(?:${PAGE_NAMES.join('|')})`;
+/** "Pages: Home, Case Studies, Contact": capitals mark names no word list has. */
+const TITLED = "[A-Z][\\w'-]*(?:\\s+[A-Z][\\w'-]*){0,2}";
+const PAGE_TITLES = new RegExp(`\\b[Pp]ages?\\s*[:(]\\s*(${TITLED}(?:\\s*(?:,|&|/|\\band\\b)\\s*(?:and\\s+)?${TITLED})+)()`, 'g');
 const PAGE_LIST = new RegExp(`(?<![\\w-])${PAGE}(?:(?:\\s+pages?)?(?:\\s*(?:,|&|/|\\band\\b)\\s*(?:and\\s+)?|\\s+)(?:an? |the |our )?${PAGE})*\\s+(?:pages?|screens?)\\b`, 'gi');
 const PAGE_LIST_AFTER = new RegExp(`\\b(?:pages?|screens?)\\b(?:\\s+(?:like|such as|for|are|will be|should be|needed|required|include|including))*\\s*[:(\\-–]?\\s*((?:an? |the |our )?${PAGE}(?:\\s*(?:,|&|/|\\band\\b)\\s*(?:and\\s+)?(?:an? |the |our )?${PAGE})+)(\\s*,?\\s*(?:etc|and so on|and more|\\.\\.\\.))?`, 'gi');
 
@@ -129,7 +142,7 @@ export function extractPages(ctx: Context): Candidate[] {
       out.push(makeCandidate(ctx, { slot: 'deliverables', kind: 'pages', name, status: 'unclear', start: a, end: b, explanation: reading.why, hits: reading.hits }));
       return;
     }
-    const near = hitsIn(ctx, start - 12, end + 7, ['quantity']);
+    const near = hitsIn(ctx, Math.max(s.start, start - 12), Math.min(s.end, end + 7), ['quantity']);
     if (near.length || doubt || reading.kind === 'mention') {
       const [a, b] = unionSpan(start, end, near, s);
       const why = doubt || (near.length ? `“${near[0]!.quote}” gives no exact number.` : 'This is mentioned, but not stated as a requirement.');
@@ -137,7 +150,7 @@ export function extractPages(ctx: Context): Candidate[] {
     } else out.push(makeCandidate(ctx, { slot: 'deliverables', kind: 'pages', name, status: 'confirmed', start, end, value }));
   };
   for (const s of ctx.sentences) {
-    for (const m of s.text.matchAll(PAGE_LIST_AFTER)) {
+    for (const m of [...s.text.matchAll(PAGE_TITLES), ...s.text.matchAll(PAGE_LIST_AFTER)]) {
       const start = s.start + m.index;
       const list = m[1]!;
       add(s, start, start + m[0].length, 'Named pages', ctx.text.slice(start + m[0].indexOf(list), start + m[0].indexOf(list) + list.length), m[2] ? 'The list is left open, so the full set of pages is not known.' : '');
@@ -165,6 +178,9 @@ const CAPABILITY = new RegExp(`(?:\\b${ACTOR}\\s+(?:should|must|can|could|will|n
 const BARE_VERB = new RegExp(`^(?:also\\s+|then\\s+)?(${VERB})\\b`, 'i');
 const LOOSE = /\b(?:stuff|things?|something|everything|anything|etc|better|easily|well|whatever|and so on)\b/i;
 
+/** Paying in person happens outside the product, so it is nothing to build. */
+const IN_PERSON = /^pay(?:s|ing)?\b[^.;!?]*\b(?:(?:at|on) (?:the |our )?(?:door|counter|venue|desk|reception|shop|store|clinic|studio|arrival|day|spot|table)|in person|(?:in|by|with) cash|cash)\b/i;
+
 /** Explicit capabilities the feature dictionary has no name for. */
 function extractCapabilities(ctx: Context, known: Match[], sentence: Sentence): Candidate[] {
   const out: Candidate[] = [];
@@ -177,7 +193,7 @@ function extractCapabilities(ctx: Context, known: Match[], sentence: Sentence): 
     const verbAt = m ? m.index + m[0].length - m[1]!.length : bare![0].length - bare![1]!.length;
     if (known.some((k) => k.end > clause.start + verbAt && k.start < clause.end)) continue;
     const phrase = clause.text.slice(verbAt).replace(/[.!?]+$/, '');
-    if (phrase.split(/\s+/).length < 2) continue;
+    if (phrase.split(/\s+/).length < 2 || IN_PERSON.test(phrase) && !/\bonline\b/i.test(phrase)) continue;
     const start = clause.start + (m ? m.index : verbAt);
     const end = clause.start + verbAt + phrase.length;
     const name = phrase.charAt(0).toUpperCase() + phrase.slice(1);
@@ -199,7 +215,7 @@ export function extractFeatures(ctx: Context): Candidate[] {
   const out: Candidate[] = [];
   for (const s of ctx.sentences) {
     // "Pages: Home, Blog, Gallery" names pages, not features.
-    const pageLists = [...s.text.matchAll(PAGE_LIST_AFTER), ...s.text.matchAll(PAGE_LIST)].map((m) => [s.start + m.index, s.start + m.index + m[0].length] as const);
+    const pageLists = [...s.text.matchAll(PAGE_TITLES), ...s.text.matchAll(PAGE_LIST_AFTER), ...s.text.matchAll(PAGE_LIST)].map((m) => [s.start + m.index, s.start + m.index + m[0].length] as const);
     const matches = matchTerms(s, FEATURE_TERMS).filter((m) => {
       const after = ctx.norm.slice(m.end, m.end + 12);
       const before = ctx.norm.slice(Math.max(s.start, m.start - 90), m.start);
@@ -235,7 +251,7 @@ export function promoteFeatures(candidates: Candidate[]): void {
 export function extractPlatforms(ctx: Context): Candidate[] {
   const out: Candidate[] = [];
   for (const s of ctx.sentences) {
-    const matches = matchTerms(s, PLATFORM_TERMS);
+    const matches = matchTerms(s, PLATFORM_TERMS).filter((m) => !isSupplied(ctx, s, m.start));
     const current = /\b(?:currently|current|existing|already|old|(?:is|was) built (?:on|in|with|using)|runs? on|is on|was made)\b/i;
     for (const m of [...matches]) {
       if (current.test(clauseAt(s, m.start).text) && !hasCue(clauseAt(s, m.start).text)) {

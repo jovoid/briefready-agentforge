@@ -14,9 +14,9 @@ Built by Team AgentForge for CodeWarriors India 2026. The [Round 3 report](docs/
 
 1. **Paste** the client's message and choose **Analyse**, or choose **Try an example**.
 2. **Review** the twelve project decisions. Select any finding to highlight its exact words in the request.
-3. **Ask:** the Questions tab lists one question for each gap, most important first. Edit them, untick any you do not need, and choose **Copy as one message**.
+3. **Ask:** the Questions tab covers every Unclear and Missing point, most important first. Related points share a question. Edit them, untick any you do not need, and choose **Copy as one message**.
 4. **Brief:** edit the draft. It is written from Confirmed findings only, and everything else reads "To be confirmed".
-5. **Checklist:** tick, edit, add and remove items.
+5. **Checklist:** tick, edit, add and remove items. Points the client has not settled are listed apart as pending.
 
 Your work is saved in your browser and is still there after a refresh. **Clear All** deletes it.
 
@@ -70,7 +70,7 @@ src/
   data/                word lists, decision slots, question wording and impact scores
   components/          React interface
   state/               reducer, autosave and clipboard
-  tests/               Vitest suite and 40 made-up sample requests
+  tests/               Vitest suite and 60 made-up sample requests
 scripts/               end-to-end check and report builder
 docs/                  reports, feature checklist, screenshots
 ```

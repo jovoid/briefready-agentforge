@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { Highlighter } from 'lucide-react';
+import { Flag, Highlighter } from 'lucide-react';
 import { DECISION_SLOTS } from '../data/dictionaries.ts';
 import { checkInput } from '../engine/index.ts';
 import NextStep from './NextStep.jsx';
@@ -34,6 +34,19 @@ function FindingCard({ finding, active, stale, onTrace }) {
   );
 }
 
+function DecisionList({ slots, className }) {
+  return (
+    <ol className={className}>
+      {slots.map((slot) => (
+        <li key={slot.id} className="flex items-center justify-between gap-3 border-b border-line py-2">
+          <span className={slot.tier === 1 ? 'font-semibold' : ''}>{slot.label}</span>
+          <StatusBadge status={slot.status} />
+        </li>
+      ))}
+    </ol>
+  );
+}
+
 const NOTICES = {
   language: 'Much of this text does not look like English. BriefReady reads English only, so the results below are not reliable. Translate the message first, then analyse again.',
   nothing: 'No project details were recognised in this text. Check that you pasted the client’s full message, in English. Everything below is listed as Missing.',
@@ -54,15 +67,13 @@ export default function ReviewPanel({ state, dispatch, onQuestions }) {
       {notice && <p role="alert" className="rounded-md border border-unclear/40 bg-unclear-bg p-3 text-sm font-medium text-unclear">{notice}</p>}
       <section aria-labelledby="decisions-title">
         <h3 id="decisions-title" className="font-semibold">Twelve project decisions</h3>
-        <p className="text-sm text-soft">The first three matter most. A decision that is only partly answered counts as Unclear.</p>
-        <ol className="mt-3 grid gap-x-6 sm:grid-cols-2">
-          {slots.map((slot) => (
-            <li key={slot.id} className="flex items-center justify-between gap-3 border-b border-line py-2">
-              <span className={slot.tier === 1 ? 'font-semibold' : ''}>{slot.label}</span>
-              <StatusBadge status={slot.status} />
-            </li>
-          ))}
-        </ol>
+        <p className="text-sm text-soft">A decision that is only partly answered counts as Unclear.</p>
+        <div className="mt-3 rounded-md border border-brand/25 bg-brand/5 px-4 pt-3 pb-1">
+          <h4 className="flex items-center gap-1.5 font-semibold text-brand"><Flag size={15} aria-hidden="true" /> Settle these three first</h4>
+          <DecisionList slots={slots.filter((s) => s.tier === 1)} className="mt-1 [&>li:last-child]:border-b-0" />
+        </div>
+        <h4 className="mt-5 font-semibold">Other decisions</h4>
+        <DecisionList slots={slots.filter((s) => s.tier !== 1)} className="mt-1 grid gap-x-6 sm:grid-cols-2" />
       </section>
       <section aria-labelledby="findings-title">
         <h3 id="findings-title" className="font-semibold">Findings and evidence</h3>

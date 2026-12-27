@@ -53,7 +53,7 @@ export function generateBrief(findings: Finding[]): BriefSection[] {
     section('description', 'Project description', description),
     section('deliverables', 'Deliverables', lines(deliverableLines)),
     section('features', 'Features', lines(featureLines)),
-    section('deadline', 'Deadline', deadline ? `${capitalise(deadline.value)}${deadline.explanation ? ' (year not stated in the request)' : ''}` : ''),
+    section('deadline', 'Deadline', deadline ? capitalise(deadline.value) : ''),
     section('design', 'Design direction', list('design')),
     section('content', 'Content', list('content')),
     section('budget', 'Budget', of('budget')[0] ? capitalise(of('budget')[0]!.value) : ''),

@@ -19,9 +19,9 @@ export const SAMPLES: Sample[] = [
   {
     id: 'bakery (from the specification)',
     text: 'We run a bakery in Pune and need a modern website. Keep it simple and clean. It should show our menu and have a contact form. Online ordering if possible. Need it ASAP, definitely before 15 January. I will send photos later. Budget around 30k.',
-    confirmed: ['Business', 'Website', 'Menu display', 'Contact form', 'Deadline'],
-    unclear: ['Online ordering', 'Style: modern', 'Style: simple and clean', 'Urgency or timing', 'Content: photos', 'Budget'],
-    slots: { deadline: 'confirmed', deliverables: 'unclear', features: 'confirmed', design: 'unclear', content: 'unclear', budget: 'unclear', hosting: 'missing', revisions: 'missing', acceptance: 'missing', platform: 'missing', responsibilities: 'missing', maintenance: 'missing' },
+    confirmed: ['Business', 'Website', 'Menu display', 'Contact form'],
+    unclear: ['Deadline', 'Online ordering', 'Style: modern', 'Style: simple and clean', 'Urgency or timing', 'Content: photos', 'Budget'],
+    slots: { deadline: 'unclear', deliverables: 'unclear', features: 'unclear', design: 'unclear', content: 'unclear', budget: 'unclear', hosting: 'missing', revisions: 'missing', acceptance: 'missing', platform: 'missing', responsibilities: 'missing', maintenance: 'missing' },
   },
   {
     id: 'one vague line',
@@ -49,7 +49,7 @@ export const SAMPLES: Sample[] = [
     text: 'We want a mobile app for Android and iOS.\n\nMust have:\n- user registration\n- push notifications\n- order tracking\n\nNice to have:\n- dark mode\n- live chat\n\nLaunch by 1 March 2027.',
     confirmed: ['Mobile app', 'User accounts and login', 'Notifications and reminders', 'Order tracking', 'Android', 'iOS', 'Deadline'],
     unclear: ['Dark mode', 'Live chat'],
-    slots: { deadline: 'confirmed', platform: 'confirmed', features: 'confirmed', deliverables: 'unclear' },
+    slots: { deadline: 'confirmed', platform: 'confirmed', features: 'unclear', deliverables: 'unclear' },
   },
   {
     id: 'logo only',
@@ -133,7 +133,7 @@ export const SAMPLES: Sample[] = [
     text: 'The website needs a contact form, a photo gallery and maybe a blog, but online payments are a must.',
     confirmed: ['Website', 'Contact form', 'Photo gallery', 'Online payments'],
     unclear: ['Blog'],
-    slots: { features: 'confirmed' },
+    slots: { features: 'unclear' },
   },
   {
     id: 'design reference and curly quotes',
